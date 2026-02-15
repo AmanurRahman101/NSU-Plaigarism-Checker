@@ -5,7 +5,7 @@ from langchain_classic.chains import create_retrieval_chain
 from langchain_classic.chains.combine_documents import create_stuff_documents_chain
 
 # 1. Setup the Local Engine and Database
-DB_DIR = "chroma_db"
+DB_DIR = "../data/chroma_db"
 llm = OllamaLLM(model="llama3.2:3b") # Using Llama 3.2 for fast local response
 embeddings = OllamaEmbeddings(model="nomic-embed-text")
 vector_db = Chroma(persist_directory=DB_DIR, embedding_function=embeddings)

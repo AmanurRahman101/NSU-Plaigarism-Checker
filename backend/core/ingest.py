@@ -4,8 +4,8 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_ollama import OllamaEmbeddings
 from langchain_chroma import Chroma
 
-SOURCE_DIR = "source_papers"
-DB_DIR = "chroma_db"
+SOURCE_DIR = "../data/source_papers"
+DB_DIR = "../data/chroma_db"
 
 embeddings = OllamaEmbeddings(model="nomic-embed-text")
 vector_db = Chroma(persist_directory=DB_DIR, embedding_function=embeddings)

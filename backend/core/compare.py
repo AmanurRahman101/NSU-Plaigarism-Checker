@@ -5,8 +5,8 @@ from langchain_chroma import Chroma
 from langchain_community.document_loaders import PyPDFLoader
 
 # 1. Setup
-DB_DIR = "chroma_db"
-TEST_DIR = "test_zone"
+DB_DIR = "../data/chroma_db"
+TEST_DIR = "../data/test_zone"
 llm = OllamaLLM(model="llama3.2:3b")
 #llm = OllamaLLM(model="deepseek-r1:7b")
 embeddings = OllamaEmbeddings(model="nomic-embed-text")

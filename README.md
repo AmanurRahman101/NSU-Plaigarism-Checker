@@ -11,12 +11,27 @@ An AI-powered plagiarism detection system that uses vector embeddings and semant
 
 ## Project Structure
 
-- `ingest.py` - Document ingestion and vectorization
-- `compare.py` - Similarity comparison between documents
-- `check_engine.py` - Main plagiarism checking engine
-- `query_engine.py` - Query interface for searching documents
-- `update_progress.py` - Automatic progress tracking script
-- `PROGRESS.md` - Auto-generated development timeline
+```
+nsu-plaigarism-checker/
+├── backend/                    # Backend API and logic
+│   ├── api/                   # API endpoints (to be developed)
+│   ├── core/                  # Core plagiarism detection logic
+│   │   ├── ingest.py         # Document ingestion and vectorization
+│   │   ├── compare.py        # Similarity comparison between documents
+│   │   ├── check_engine.py   # Main plagiarism checking engine
+│   │   └── query_engine.py   # Query interface for searching documents
+│   ├── data/                  # Data storage
+│   │   ├── source_papers/    # Source papers for comparison
+│   │   ├── test_zone/        # Test documents to check
+│   │   └── chroma_db/        # Vector database (auto-generated)
+│   ├── utils/                 # Utility functions
+│   ├── requirements.txt       # Python dependencies
+│   └── venv/                  # Virtual environment
+├── frontend/                   # Frontend web interface (to be developed)
+├── update_progress.py         # Automatic progress tracking script
+├── PROGRESS.md                # Auto-generated development timeline
+└── README.md                  # This file
+```
 
 ## Setup
 
@@ -26,22 +41,30 @@ git clone https://github.com/AmanurRahman101/NSU-Plaigarism-Checker.git
 cd NSU-Plaigarism-Checker
 ```
 
-2. Install dependencies:
+2. Navigate to the backend folder and install dependencies:
 ```bash
+cd backend
 pip install -r requirements.txt
 ```
 
-3. Add your source papers to the `source_papers/` directory
+3. Add your source papers to the `backend/data/source_papers/` directory
 
 ## Usage
 
 ### Running the Plagiarism Checker
 
-```python
-from check_engine import check_plagiarism
+```bash
+# From the project root directory
+cd backend/core
 
-# Check a document for plagiarism
-result = check_plagiarism("path/to/document.pdf")
+# Run the ingestion script to process source papers
+python ingest.py
+
+# Run comparison on test documents
+python compare.py
+
+# Or query the database
+python query_engine.py
 ```
 
 ### Updating Progress Tracking

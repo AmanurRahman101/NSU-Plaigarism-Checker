@@ -49,3 +49,11 @@ test_zone/
 
 # Logs
 *.log
+
+# Frontend (Node.js)
+node_modules/
+package-lock.json
+.npm/
+.yarn/
+dist/
+build/
