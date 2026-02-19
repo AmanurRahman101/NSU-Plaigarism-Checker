@@ -6,8 +6,19 @@ An AI-powered plagiarism detection system that uses vector embeddings and semant
 
 - **Vector-based Similarity Detection**: Uses ChromaDB for efficient vector storage and retrieval
 - **Semantic Analysis**: Employs advanced NLP techniques to understand content semantically
+- **Local AI Processing**: Runs entirely on your machine using Ollama (no cloud API needed)
 - **Automatic Progress Tracking**: Maintains a detailed changelog of all code modifications
 - **Query Engine**: Allows searching for similar content across stored papers
+- **Flexible Architecture**: Organized backend/frontend structure ready for web deployment
+
+## Technologies
+
+- **Python 3.11+** - Core language
+- **LangChain** - LLM orchestration framework
+- **ChromaDB** - Vector database for embeddings
+- **Ollama** - Local LLM runtime (llama3.2:3b, nomic-embed-text)
+- **PyPDF** - PDF document processing
+- **FastAPI/Flask** - Future REST API (planned)
 
 ## Project Structure
 
@@ -33,39 +44,174 @@ nsu-plaigarism-checker/
 └── README.md                  # This file
 ```
 
+## Prerequisites
+
+- **Python 3.9 - 3.12** (3.11 or 3.12 recommended)
+  - ⚠️ **Note:** Python 3.14+ is NOT compatible due to library dependencies
+- **Ollama** - For running local LLM models
+  - Download from [ollama.ai](https://ollama.ai)
+  - Required models: `llama3.2:3b` and `nomic-embed-text`
+
 ## Setup
 
-1. Clone the repository:
+### 1. Check Python Version
+
+```bash
+# Check your Python version
+python --version
+
+# Or on Windows
+py -0
+
+# Should be Python 3.9, 3.10, 3.11, or 3.12
+```
+
+### 2. Clone the Repository
+
 ```bash
 git clone https://github.com/AmanurRahman101/NSU-Plaigarism-Checker.git
 cd NSU-Plaigarism-Checker
 ```
 
-2. Navigate to the backend folder and install dependencies:
+### 3. Set Up Backend Environment
+
 ```bash
+# Navigate to backend
 cd backend
+
+# Create virtual environment with Python 3.11 (Windows)
+py -3.11 -m venv venv
+
+# Or on Linux/Mac
+python3.11 -m venv venv
+
+# Activate virtual environment
+# Windows PowerShell:
+.\venv\Scripts\Activate.ps1
+
+# Windows CMD:
+venv\Scripts\activate.bat
+
+# Linux/Mac:
+source venv/bin/activate
+
+# Install dependencies
 pip install -r requirements.txt
 ```
 
-3. Add your source papers to the `backend/data/source_papers/` directory
+### 4. Install Ollama Models
+
+```bash
+# Pull required models
+ollama pull llama3.2:3b
+ollama pull nomic-embed-text
+
+# Start Ollama (should run in background)
+ollama serve
+```
+
+### 5. Add Your Documents
+
+- Place source PDFs in `backend/data/source_papers/`
+- Place test PDFs in `backend/data/test_zone/`
 
 ## Usage
 
-### Running the Plagiarism Checker
+### Step 1: Ingest Source Documents
+
+Process your reference papers and create the vector database:
 
 ```bash
-# From the project root directory
+# Navigate to backend core (from project root)
 cd backend/core
 
-# Run the ingestion script to process source papers
+# Make sure virtual environment is activated
+# Then run ingestion
 python ingest.py
+```
 
-# Run comparison on test documents
+This will:
+- Read all PDFs from `backend/data/source_papers/`
+- Split them into chunks
+- Create embeddings using Ollama
+- Store them in ChromaDB (`backend/data/chroma_db/`)
+
+### Step 2: Run Plagiarism Check
+
+Check test documents against your source database:
+
+```bash
+# Place test PDFs in backend/data/test_zone/
+# Then run comparison
 python compare.py
+```
 
-# Or query the database
+This will:
+- Analyze documents in `test_zone/`
+- Compare against source papers
+- Show similarity scores and potential matches
+
+### Step 3: Query the Database (Optional)
+
+Ask questions about your stored documents:
+
+```bash
 python query_engine.py
 ```
+
+Interactive mode allows you to:
+- Search for specific content
+- Find papers by topic
+- Identify authors and titles
+
+### Quick Test
+
+Test the LLM connection:
+
+```bash
+python check_engine.py
+```
+
+## Troubleshooting
+
+### Python Version Error (Pydantic Compatibility)
+
+**Error:** `Core Pydantic V1 functionality isn't compatible with Python 3.14 or greater`
+
+**Solution:**
+1. Check your Python version: `python --version`
+2. If using Python 3.14+, install Python 3.11 or 3.12
+3. Delete old venv: `rm -rf backend/venv`
+4. Create new venv: `py -3.11 -m venv venv`
+5. Reinstall dependencies
+
+### Ollama Connection Error
+
+**Error:** Cannot connect to Ollama
+
+**Solution:**
+1. Ensure Ollama is installed: [ollama.ai](https://ollama.ai)
+2. Start Ollama service: `ollama serve`
+3. Pull required models:
+   ```bash
+   ollama pull llama3.2:3b
+   ollama pull nomic-embed-text
+   ```
+
+### ONNX Runtime Version Error
+
+**Error:** `Could not find a version that satisfies the requirement onnxruntime==1.23.2`
+
+**Solution:** Already fixed! The requirements.txt now uses `onnxruntime==1.24.1`
+
+### Empty Results from Plagiarism Check
+
+**Issue:** No matches found
+
+**Solution:**
+1. Ensure you've run `python ingest.py` first
+2. Check that source PDFs exist in `backend/data/source_papers/`
+3. Verify ChromaDB was created in `backend/data/chroma_db/`
 
 ### Updating Progress Tracking
 
@@ -147,6 +293,26 @@ When contributing to this project:
 - Ahnaf Abid
 - [Add other contributors]
 
+## Architecture Details
+
+### Folder Structure Explanation
+
+- **`backend/core/`** - Core plagiarism detection logic (business layer)
+- **`backend/api/`** - REST API endpoints (presentation layer) - To be developed
+- **`backend/data/`** - Data storage (source papers, test files, databases)
+- **`backend/utils/`** - Reusable helper functions - To be developed
+- **`frontend/`** - Web interface - To be developed
+- **Root files** - Project-wide tools (git automation, documentation)
+
+This separation follows clean architecture principles, making the code:
+- ✅ Easy to maintain and test
+- ✅ Scalable for future features
+- ✅ Independent layers (core logic doesn't depend on API format)
+
 ## View Progress
 
 Check [PROGRESS.md](PROGRESS.md) for a complete timeline of all changes and development progress.
+
+---
+
+**Made with ❤️ by the NSU Team** | [Report Issues](https://github.com/AmanurRahman101/NSU-Plaigarism-Checker/issues)
