@@ -1,318 +1,225 @@
 # NSU Plagiarism Checker
 
-An AI-powered plagiarism detection system that uses vector embeddings and semantic similarity to detect potential plagiarism in academic papers.
+An AI-powered plagiarism detection system that uses vector embeddings and semantic similarity to detect potential plagiarism in academic papers. Features a full-stack web application with a Turnitin-style report viewer.
 
 ## Features
 
 - **Vector-based Similarity Detection**: Uses ChromaDB for efficient vector storage and retrieval
 - **Semantic Analysis**: Employs advanced NLP techniques to understand content semantically
 - **Local AI Processing**: Runs entirely on your machine using Ollama (no cloud API needed)
-- **Automatic Progress Tracking**: Maintains a detailed changelog of all code modifications
-- **Query Engine**: Allows searching for similar content across stored papers
-- **Flexible Architecture**: Organized backend/frontend structure ready for web deployment
+- **Multi-Tenant Architecture**: Admin global corpus + per-user private datasets in a single ChromaDB collection
+- **Role-Based Access**: Admin and user roles with JWT authentication
+- **Turnitin-style Report**: Color-coded highlighted sentences with source attribution and AI explanations
+- **Dataset Toggles**: Choose to check against admin corpus, private corpus, or both
 
 ## Technologies
 
+### Backend
 - **Python 3.11+** - Core language
+- **FastAPI** - REST API framework
 - **LangChain** - LLM orchestration framework
 - **ChromaDB** - Vector database for embeddings
 - **Ollama** - Local LLM runtime (llama3.2:3b, nomic-embed-text)
-- **PyPDF** - PDF document processing
-- **FastAPI/Flask** - Future REST API (planned)
+- **SQLAlchemy + SQLite** - User authentication database
+- **PyJWT + bcrypt** - JWT tokens and password hashing
+
+### Frontend
+- **React 18** + **TypeScript**
+- **Vite** - Build tool
+- **Tailwind CSS** - Styling
+- **React Router v6** - Client-side routing
+- **Axios** - HTTP client with JWT interceptor
 
 ## Project Structure
 
 ```
 nsu-plaigarism-checker/
-├── backend/                    # Backend API and logic
-│   ├── api/                   # API endpoints (to be developed)
-│   ├── core/                  # Core plagiarism detection logic
-│   │   ├── ingest.py         # Document ingestion and vectorization
-│   │   ├── compare.py        # Similarity comparison between documents
-│   │   ├── check_engine.py   # Main plagiarism checking engine
-│   │   └── query_engine.py   # Query interface for searching documents
-│   ├── data/                  # Data storage
-│   │   ├── source_papers/    # Source papers for comparison
-│   │   ├── test_zone/        # Test documents to check
-│   │   └── chroma_db/        # Vector database (auto-generated)
-│   ├── utils/                 # Utility functions
-│   ├── requirements.txt       # Python dependencies
-│   └── venv/                  # Virtual environment
-├── frontend/                   # Frontend web interface (to be developed)
-├── update_progress.py         # Automatic progress tracking script
-├── PROGRESS.md                # Auto-generated development timeline
-└── README.md                  # This file
+├── backend/
+│   ├── api/
+│   │   ├── main.py              # FastAPI app, CORS, startup
+│   │   ├── auth.py              # /api/auth/register, /login
+│   │   ├── deps.py              # JWT auth dependency
+│   │   ├── schemas.py           # Pydantic request/response models
+│   │   └── routes/
+│   │       ├── references.py    # POST /api/references/upload
+│   │       └── check.py         # POST /api/check
+│   ├── core/
+│   │   ├── embeddings.py        # Shared Chroma + Ollama init
+│   │   ├── ingestion.py         # PDF ingestion with owner metadata
+│   │   └── comparison.py        # Plagiarism comparison with filters
+│   ├── db/
+│   │   ├── database.py          # SQLAlchemy engine + session
+│   │   └── models.py            # User model
+│   ├── config.py                # Paths, JWT settings, collection name
+│   ├── data/
+│   │   ├── chroma_db/           # Vector database (auto-generated)
+│   │   ├── source_papers/       # Legacy CLI source papers
+│   │   └── uploads/             # Temp storage for uploaded PDFs
+│   ├── requirements.txt
+│   └── venv/
+├── frontend/
+│   ├── src/
+│   │   ├── api/client.ts        # Axios instance with JWT
+│   │   ├── components/
+│   │   │   ├── layout/Navbar.tsx
+│   │   │   ├── auth/ProtectedRoute.tsx
+│   │   │   ├── upload/UploadZone.tsx
+│   │   │   ├── upload/DatasetToggles.tsx
+│   │   │   └── report/
+│   │   │       ├── ReportViewer.tsx
+│   │   │       ├── DocumentPane.tsx
+│   │   │       ├── SourcePane.tsx
+│   │   │       ├── HighlightedSentence.tsx
+│   │   │       └── SummaryBanner.tsx
+│   │   ├── pages/
+│   │   │   ├── Login.tsx
+│   │   │   ├── Dashboard.tsx
+│   │   │   ├── CheckPage.tsx
+│   │   │   └── AdminPanel.tsx
+│   │   ├── context/AuthContext.tsx
+│   │   ├── types/index.ts
+│   │   ├── App.tsx
+│   │   └── main.tsx
+│   ├── package.json
+│   └── vite.config.ts
+└── README.md
 ```
 
 ## Prerequisites
 
 - **Python 3.9 - 3.12** (3.11 or 3.12 recommended)
-  - ⚠️ **Note:** Python 3.14+ is NOT compatible due to library dependencies
+  - Python 3.14+ is NOT compatible due to library dependencies
+- **Node.js 18+** and npm
 - **Ollama** - For running local LLM models
   - Download from [ollama.ai](https://ollama.ai)
   - Required models: `llama3.2:3b` and `nomic-embed-text`
 
 ## Setup
 
-### 1. Check Python Version
-
-```bash
-# Check your Python version
-python --version
-
-# Or on Windows
-py -0
-
-# Should be Python 3.9, 3.10, 3.11, or 3.12
-```
-
-### 2. Clone the Repository
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/AmanurRahman101/NSU-Plaigarism-Checker.git
 cd NSU-Plaigarism-Checker
 ```
 
-### 3. Set Up Backend Environment
+### 2. Backend Setup
 
 ```bash
-# Navigate to backend
 cd backend
 
-# Create virtual environment with Python 3.11 (Windows)
-py -3.11 -m venv venv
+# Create virtual environment with Python 3.11
+py -3.11 -m venv venv        # Windows
+python3.11 -m venv venv      # Linux/Mac
 
-# Or on Linux/Mac
-python3.11 -m venv venv
-
-# Activate virtual environment
-# Windows PowerShell:
-.\venv\Scripts\Activate.ps1
-
-# Windows CMD:
-venv\Scripts\activate.bat
-
-# Linux/Mac:
-source venv/bin/activate
+# Activate
+.\venv\Scripts\Activate.ps1  # Windows PowerShell
+source venv/bin/activate      # Linux/Mac
 
 # Install dependencies
 pip install -r requirements.txt
 ```
 
-### 4. Install Ollama Models
+### 3. Install Ollama Models
 
 ```bash
-# Pull required models
 ollama pull llama3.2:3b
 ollama pull nomic-embed-text
-
-# Start Ollama (should run in background)
 ollama serve
 ```
 
-### 5. Add Your Documents
+### 4. Frontend Setup
 
-- Place source PDFs in `backend/data/source_papers/`
-- Place test PDFs in `backend/data/test_zone/`
+```bash
+cd frontend
+npm install
+```
+
+## Running the Application
+
+### Start the Backend (Terminal 1)
+
+```bash
+cd backend
+.\venv\Scripts\Activate.ps1
+uvicorn api.main:app --reload --port 8000
+```
+
+The API will be available at `http://localhost:8000`. Swagger docs at `http://localhost:8000/docs`.
+
+### Start the Frontend (Terminal 2)
+
+```bash
+cd frontend
+npm run dev
+```
+
+The web UI will be available at `http://localhost:5173`.
+
+## API Endpoints
+
+| Endpoint | Method | Auth | Description |
+|---|---|---|---|
+| `/api/auth/register` | POST | No | Create account (username, password, role) |
+| `/api/auth/login` | POST | No | Login and receive JWT token |
+| `/api/references/upload` | POST | JWT | Upload a reference PDF (admin or private) |
+| `/api/check/` | POST | JWT | Upload test PDF and run plagiarism check |
 
 ## Usage
 
-### Step 1: Ingest Source Documents
+1. **Register** an account at the login page (choose admin or user role)
+2. **Admin**: Go to Admin Panel to upload reference papers to the global corpus
+3. **Check**: Go to Check page, upload a test PDF, select dataset toggles, and run the analysis
+4. **Review**: The report shows color-coded highlights with source attribution
 
-Process your reference papers and create the vector database:
+### Dataset Toggles
 
-```bash
-# Navigate to backend core (from project root)
-cd backend/core
+- **Admin Global Dataset** - Papers uploaded by admins, visible to everyone
+- **My Private Dataset** - Papers you uploaded, visible only to you
+- **Both** - Search across all accessible papers (default)
 
-# Make sure virtual environment is activated
-# Then run ingestion
-python ingest.py
-```
+### Color Coding
 
-This will:
-- Read all PDFs from `backend/data/source_papers/`
-- Split them into chunks
-- Create embeddings using Ollama
-- Store them in ChromaDB (`backend/data/chroma_db/`)
+| Color | Meaning | Similarity |
+|---|---|---|
+| Red | Direct Copy | 90%+ |
+| Orange | High Similarity | 70-89% |
+| Yellow | Moderate Similarity | 50-69% |
+| Blue | Low Similarity | 30-49% |
 
-### Step 2: Run Plagiarism Check
+## Architecture
 
-Check test documents against your source database:
+### Multi-Tenant ChromaDB
 
-```bash
-# Place test PDFs in backend/data/test_zone/
-# Then run comparison
-python compare.py
-```
+All documents are stored in a single ChromaDB collection (`nsu_plagiarism_corpus`). Each chunk carries an `owner` metadata tag:
 
-This will:
-- Analyze documents in `test_zone/`
-- Compare against source papers
-- Show similarity scores and potential matches
+- Admin papers: `{"owner": "admin"}`
+- User papers: `{"owner": "user_<id>"}`
 
-### Step 3: Query the Database (Optional)
+The backend constructs metadata filters based on the frontend toggles to scope searches appropriately.
 
-Ask questions about your stored documents:
+### Authentication
 
-```bash
-python query_engine.py
-```
-
-Interactive mode allows you to:
-- Search for specific content
-- Find papers by topic
-- Identify authors and titles
-
-### Quick Test
-
-Test the LLM connection:
-
-```bash
-python check_engine.py
-```
+- SQLite database stores users with bcrypt-hashed passwords
+- JWT tokens are issued on login/register (24h expiry)
+- Every API request includes the token in the `Authorization: Bearer` header
 
 ## Troubleshooting
 
-### Python Version Error (Pydantic Compatibility)
-
-**Error:** `Core Pydantic V1 functionality isn't compatible with Python 3.14 or greater`
-
-**Solution:**
-1. Check your Python version: `python --version`
-2. If using Python 3.14+, install Python 3.11 or 3.12
-3. Delete old venv: `rm -rf backend/venv`
-4. Create new venv: `py -3.11 -m venv venv`
-5. Reinstall dependencies
+### Python Version Error
+Use Python 3.11 or 3.12. Python 3.14+ is not compatible with Pydantic V1.
 
 ### Ollama Connection Error
+Make sure Ollama is running: `ollama serve`
 
-**Error:** Cannot connect to Ollama
-
-**Solution:**
-1. Ensure Ollama is installed: [ollama.ai](https://ollama.ai)
-2. Start Ollama service: `ollama serve`
-3. Pull required models:
-   ```bash
-   ollama pull llama3.2:3b
-   ollama pull nomic-embed-text
-   ```
-
-### ONNX Runtime Version Error
-
-**Error:** `Could not find a version that satisfies the requirement onnxruntime==1.23.2`
-
-**Solution:** Already fixed! The requirements.txt now uses `onnxruntime==1.24.1`
-
-### Empty Results from Plagiarism Check
-
-**Issue:** No matches found
-
-**Solution:**
-1. Ensure you've run `python ingest.py` first
-2. Check that source PDFs exist in `backend/data/source_papers/`
-3. Verify ChromaDB was created in `backend/data/chroma_db/`
-
-### Updating Progress Tracking
-
-Before pushing your changes to GitHub, update the progress file:
-
-```bash
-python update_progress.py
-git add PROGRESS.md
-git commit -m "Update progress tracking"
-git push
-```
-
-This script automatically:
-- Reads all commit history from git
-- Extracts commit details (date, author, message, files changed)
-- Updates `PROGRESS.md` with formatted entries
-- Timestamps the update
-
-## Progress Tracking System
-
-### How It Works
-
-The `update_progress.py` script analyzes your git commit history and generates a comprehensive timeline in [PROGRESS.md](PROGRESS.md). Each entry includes:
-
-- **Commit Hash**: Short identifier for the commit
-- **Date & Time**: When the change was made
-- **Author**: Who made the change
-- **Message**: Description of what was changed
-- **Files Changed**: List of modified files
-
-### Why Manual Updates?
-
-To avoid infinite commit loops (where each commit triggers a progress update that requires another commit), the update script is designed to be run manually before pushing. This gives you control over when progress tracking is updated.
-
-### Optional: Automatic Updates
-
-If you want automatic updates after each commit (requires manual commit of PROGRESS.md afterward), create this git hook:
-
-**.git/hooks/post-commit**:
-```bash
-#!/bin/sh
-python update_progress.py
-```
-
-Make it executable on Unix systems:
-```bash
-chmod +x .git/hooks/post-commit
-```
-
-**Note**: After each commit, you'll need to commit the updated PROGRESS.md separately:
-```bash
-git add PROGRESS.md
-git commit -m "Update progress tracking"
-```
-
-## Contributing
-
-When contributing to this project:
-
-1. Create a new branch for your feature
-2. Make your changes and commit with descriptive messages
-3. Run `python update_progress.py` to update the progress file
-4. Commit the updated `PROGRESS.md`
-5. Push your branch and create a pull request
-
-## Development Branches
-
-- `main` - Stable production code
-- `ahnaf` - Development branch (Ahnaf's work)
-- Other feature branches as needed
-
-## License
-
-[Add your license information here]
+### Slow Analysis
+The AI explanation phase uses the LLM for each page's top match. Large PDFs may take several minutes.
 
 ## Contributors
 
 - Amanur Rahman
 - Ahnaf Abid
-- [Add other contributors]
-
-## Architecture Details
-
-### Folder Structure Explanation
-
-- **`backend/core/`** - Core plagiarism detection logic (business layer)
-- **`backend/api/`** - REST API endpoints (presentation layer) - To be developed
-- **`backend/data/`** - Data storage (source papers, test files, databases)
-- **`backend/utils/`** - Reusable helper functions - To be developed
-- **`frontend/`** - Web interface - To be developed
-- **Root files** - Project-wide tools (git automation, documentation)
-
-This separation follows clean architecture principles, making the code:
-- ✅ Easy to maintain and test
-- ✅ Scalable for future features
-- ✅ Independent layers (core logic doesn't depend on API format)
-
-## View Progress
-
-Check [PROGRESS.md](PROGRESS.md) for a complete timeline of all changes and development progress.
 
 ---
 
-**Made with ❤️ by the NSU Team** | [Report Issues](https://github.com/AmanurRahman101/NSU-Plaigarism-Checker/issues)
+**Made with care by the NSU Team** | [Report Issues](https://github.com/AmanurRahman101/NSU-Plaigarism-Checker/issues)
