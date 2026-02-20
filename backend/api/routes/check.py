@@ -1,15 +1,23 @@
+import json
 import os
 import shutil
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
-from db.models import User
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+from typing import List
+
+from db.database import get_db
+from db.models import User, CheckReport
 from api.deps import get_current_user
-from api.schemas import PlagiarismReport
+from api.schemas import PlagiarismReport, CheckHistoryItem, CheckHistoryDetail
 from core.comparison import build_chroma_filter, run_plagiarism_check
 from config import UPLOADS_DIR
 
 router = APIRouter()
+
+MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
+ALLOWED_TYPES = {".pdf"}
 
 
 def _save_temp(file: UploadFile) -> str:
@@ -22,19 +30,33 @@ def _save_temp(file: UploadFile) -> str:
     return temp_path
 
 
+def _validate_pdf(file: UploadFile):
+    """Validate file type and size."""
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in ALLOWED_TYPES:
+        raise HTTPException(status_code=400, detail="Only PDF files are accepted.")
+    # Check file size by reading content length
+    file.file.seek(0, 2)
+    size = file.file.tell()
+    file.file.seek(0)
+    if size > MAX_FILE_SIZE:
+        raise HTTPException(status_code=400, detail=f"File too large. Max size is {MAX_FILE_SIZE // (1024*1024)} MB.")
+
+
 @router.post("/", response_model=PlagiarismReport)
 async def check_plagiarism(
     file: UploadFile = File(...),
     check_admin: bool = Form(True),
     check_private: bool = Form(True),
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    """Upload a test PDF and run a full plagiarism check.
+    """Upload a test PDF and run a full plagiarism check."""
+    _validate_pdf(file)
 
-    Toggle which reference datasets to compare against:
-    * ``check_admin``   – include the admin global corpus
-    * ``check_private`` – include the user's private uploads
-    """
+    if not check_admin and not check_private:
+        raise HTTPException(status_code=400, detail="Select at least one dataset.")
+
     chroma_filter = build_chroma_filter(
         check_admin, check_private, str(current_user.id)
     )
@@ -45,4 +67,50 @@ async def check_plagiarism(
         if os.path.exists(temp_path):
             os.remove(temp_path)
 
+    # Save to history
+    db_report = CheckReport(
+        user_id=current_user.id,
+        document_name=report["document_name"],
+        overall_plagiarism_percent=report["overall_plagiarism_percent"],
+        total_pages=report["total_pages"],
+        total_sentences=report["total_sentences"],
+        total_flagged=report["total_flagged"],
+        report_json=json.dumps(report),
+    )
+    db.add(db_report)
+    db.commit()
+    db.refresh(db_report)
+
+    return report
+
+
+@router.get("/history", response_model=List[CheckHistoryItem])
+async def check_history(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """List all past plagiarism checks for the current user."""
+    reports = (
+        db.query(CheckReport)
+        .filter(CheckReport.user_id == current_user.id)
+        .order_by(CheckReport.created_at.desc())
+        .all()
+    )
+    return reports
+
+
+@router.get("/history/{report_id}", response_model=CheckHistoryDetail)
+async def check_history_detail(
+    report_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Retrieve a single full check report."""
+    report = (
+        db.query(CheckReport)
+        .filter(CheckReport.id == report_id, CheckReport.user_id == current_user.id)
+        .first()
+    )
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
     return report

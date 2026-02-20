@@ -1,17 +1,19 @@
 from pydantic import BaseModel
 from typing import Optional, List
+from datetime import datetime
 
 
 # ── Auth ──────────────────────────────────────────────────────────
 
 class UserRegister(BaseModel):
-    username: str
+    nsu_id: str
+    full_name: str
+    email: str
     password: str
-    role: str = "user"
 
 
 class UserLogin(BaseModel):
-    username: str
+    nsu_id: str
     password: str
 
 
@@ -19,8 +21,22 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user_id: int
-    username: str
+    nsu_id: str
+    full_name: str
+    email: str
     role: str
+
+
+class UserInfo(BaseModel):
+    id: int
+    nsu_id: str
+    full_name: str
+    email: str
+    role: str
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
 
 
 # ── Plagiarism Report ────────────────────────────────────────────
@@ -51,6 +67,35 @@ class PlagiarismReport(BaseModel):
     total_flagged: int
     overall_plagiarism_percent: float
     pages: List[PageResult]
+
+
+# ── Check History ────────────────────────────────────────────────
+
+class CheckHistoryItem(BaseModel):
+    id: int
+    document_name: str
+    overall_plagiarism_percent: float
+    total_pages: int
+    total_sentences: int
+    total_flagged: int
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class CheckHistoryDetail(BaseModel):
+    id: int
+    document_name: str
+    overall_plagiarism_percent: float
+    total_pages: int
+    total_sentences: int
+    total_flagged: int
+    report_json: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
 
 
 # ── Upload ───────────────────────────────────────────────────────

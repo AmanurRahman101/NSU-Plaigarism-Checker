@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import api from "../api/client";
 import UploadZone from "../components/upload/UploadZone";
+import ConfirmModal from "../components/ui/ConfirmModal";
 import type { UploadResponse } from "../types";
 
 interface RefFile {
@@ -10,11 +12,11 @@ interface RefFile {
 
 export default function MyReferences() {
   const [files, setFiles] = useState<File[]>([]);
-  const [results, setResults] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [refs, setRefs] = useState<RefFile[]>([]);
   const [refsLoading, setRefsLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [confirmTarget, setConfirmTarget] = useState<string | null>(null);
 
   /* ── Fetch existing references ─────────────────────────────── */
 
@@ -41,12 +43,8 @@ export default function MyReferences() {
 
   const handleAdd = (file: File) => {
     if (existingNames.has(file.name) || queuedNames.has(file.name)) {
-      // Skip silently if already queued; show alert if already in DB
       if (existingNames.has(file.name)) {
-        setResults((prev) => [
-          ...prev,
-          `⚠ "${file.name}" already exists in your references — skipped.`,
-        ]);
+        toast.error(`"${file.name}" already exists in your references.`);
       }
       return;
     }
@@ -58,24 +56,22 @@ export default function MyReferences() {
   const handleUploadAll = async () => {
     if (files.length === 0) return;
     setLoading(true);
-    setResults([]);
 
-    const msgs: string[] = [];
+    let success = 0;
+    let failed = 0;
     for (const file of files) {
       const form = new FormData();
       form.append("file", file);
       form.append("is_admin", "false");
       try {
-        const { data } = await api.post<UploadResponse>(
-          "/references/upload",
-          form
-        );
-        msgs.push(`✓ ${file.name}: ${data.message}`);
+        await api.post<UploadResponse>("/references/upload", form);
+        success++;
       } catch {
-        msgs.push(`✗ ${file.name}: FAILED`);
+        failed++;
       }
     }
-    setResults(msgs);
+    if (success) toast.success(`Uploaded ${success} file${success > 1 ? "s" : ""} successfully.`);
+    if (failed) toast.error(`${failed} file${failed > 1 ? "s" : ""} failed to upload.`);
     setFiles([]);
     setLoading(false);
     fetchRefs();
@@ -84,15 +80,14 @@ export default function MyReferences() {
   /* ── Delete a reference ────────────────────────────────────── */
 
   const handleDelete = async (filename: string) => {
-    if (!window.confirm(`Delete "${filename}" from your private dataset?`))
-      return;
+    setConfirmTarget(null);
     setDeleting(filename);
     try {
       await api.delete("/references/delete", { data: { filename } });
-      setResults([`✓ Deleted "${filename}" from your references.`]);
+      toast.success(`Deleted "${filename}".`);
       fetchRefs();
     } catch {
-      setResults([`✗ Failed to delete "${filename}".`]);
+      toast.error(`Failed to delete "${filename}".`);
     } finally {
       setDeleting(null);
     }
@@ -102,15 +97,17 @@ export default function MyReferences() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
-      <h1 className="text-2xl font-bold text-slate-800">My References</h1>
-      <p className="text-slate-500 text-sm">
+      <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+        My References
+      </h1>
+      <p className="text-slate-500 dark:text-slate-400 text-sm">
         Upload your own reference PDFs to build a private dataset. These are
         only visible to you and can be used during plagiarism checks by toggling
         &ldquo;My Private Dataset&rdquo;.
       </p>
 
       {/* Upload section */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow p-6 space-y-4">
+      <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow p-6 space-y-4">
         <UploadZone
           onFile={handleAdd}
           label="Drop your reference PDFs here, or click to browse (multiple allowed)"
@@ -118,7 +115,7 @@ export default function MyReferences() {
         />
 
         {files.length > 0 && (
-          <ul className="text-sm text-slate-600 space-y-1">
+          <ul className="text-sm text-slate-600 dark:text-slate-300 space-y-1">
             {files.map((f, i) => (
               <li key={i} className="flex items-center gap-2">
                 <span className="text-blue-500">&#x2022;</span>
@@ -150,23 +147,18 @@ export default function MyReferences() {
         </button>
       </div>
 
-      {/* Upload / action results */}
-      {results.length > 0 && (
-        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-1 text-sm text-blue-800">
-          {results.map((r, i) => (
-            <p key={i}>{r}</p>
-          ))}
-        </div>
-      )}
-
       {/* Existing references */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow p-6">
-        <h2 className="text-lg font-semibold text-slate-800 mb-3">
+      <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow p-6">
+        <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-3">
           My Uploaded References
         </h2>
 
         {refsLoading ? (
-          <p className="text-sm text-slate-400">Loading...</p>
+          <div className="space-y-2">
+            {[...Array(3)].map((_, i) => (
+              <div key={i} className="h-8 bg-slate-100 dark:bg-slate-700 rounded animate-pulse" />
+            ))}
+          </div>
         ) : refs.length === 0 ? (
           <p className="text-sm text-slate-400 italic">
             You haven&apos;t uploaded any reference papers yet.
@@ -178,7 +170,7 @@ export default function MyReferences() {
               {refs.reduce((sum, r) => sum + r.chunks, 0)} total chunks in your
               private dataset
             </p>
-            <ul className="divide-y divide-slate-100 text-sm">
+            <ul className="divide-y divide-slate-100 dark:divide-slate-700 text-sm">
               {refs.map((r) => (
                 <li
                   key={r.filename}
@@ -198,7 +190,7 @@ export default function MyReferences() {
                         d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
                       />
                     </svg>
-                    <span className="text-slate-700 font-medium truncate">
+                    <span className="text-slate-700 dark:text-slate-200 font-medium truncate">
                       {r.filename}
                     </span>
                     <span className="text-slate-400 text-xs flex-shrink-0">
@@ -206,44 +198,19 @@ export default function MyReferences() {
                     </span>
                   </div>
                   <button
-                    onClick={() => handleDelete(r.filename)}
+                    onClick={() => setConfirmTarget(r.filename)}
                     disabled={deleting === r.filename}
                     title={`Delete ${r.filename}`}
                     className="ml-3 flex-shrink-0 text-slate-300 hover:text-red-500 transition disabled:opacity-50"
                   >
                     {deleting === r.filename ? (
-                      <svg
-                        className="w-4 h-4 animate-spin"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                      >
-                        <circle
-                          className="opacity-25"
-                          cx="12"
-                          cy="12"
-                          r="10"
-                          stroke="currentColor"
-                          strokeWidth="4"
-                        />
-                        <path
-                          className="opacity-75"
-                          fill="currentColor"
-                          d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                        />
+                      <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
                       </svg>
                     ) : (
-                      <svg
-                        className="w-5 h-5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M6 18L18 6M6 6l12 12"
-                        />
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                       </svg>
                     )}
                   </button>
@@ -253,6 +220,15 @@ export default function MyReferences() {
           </div>
         )}
       </div>
+
+      {/* Confirm delete modal */}
+      <ConfirmModal
+        open={!!confirmTarget}
+        title="Delete Reference"
+        message={`Delete "${confirmTarget}" from your private dataset? This cannot be undone.`}
+        onConfirm={() => confirmTarget && handleDelete(confirmTarget)}
+        onCancel={() => setConfirmTarget(null)}
+      />
     </div>
   );
 }

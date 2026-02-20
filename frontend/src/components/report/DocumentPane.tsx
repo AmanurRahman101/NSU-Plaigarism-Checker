@@ -16,16 +16,16 @@ export default function DocumentPane({
     <div className="p-5 overflow-y-auto h-full space-y-6">
       {report.pages.map((page) => (
         <section key={page.page}>
-          <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">
+          <h3 className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wide mb-2">
             Page {page.page}{" "}
-            <span className="text-slate-300 font-normal">
+            <span className="text-slate-300 dark:text-slate-600 font-normal">
               &mdash; {page.flagged_sentences}/{page.total_sentences} flagged
             </span>
           </h3>
 
-          <div className="text-sm leading-relaxed text-slate-700">
+          <div className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
             {page.matches.length === 0 ? (
-              <p className="text-slate-400 italic">
+              <p className="text-slate-400 dark:text-slate-500 italic">
                 No significant similarities found on this page.
               </p>
             ) : (

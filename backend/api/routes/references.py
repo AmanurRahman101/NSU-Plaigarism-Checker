@@ -14,6 +14,21 @@ from config import UPLOADS_DIR
 
 router = APIRouter()
 
+MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
+ALLOWED_TYPES = {".pdf"}
+
+
+def _validate_pdf(file: UploadFile):
+    """Validate file type and size."""
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in ALLOWED_TYPES:
+        raise HTTPException(status_code=400, detail="Only PDF files are accepted.")
+    file.file.seek(0, 2)
+    size = file.file.tell()
+    file.file.seek(0)
+    if size > MAX_FILE_SIZE:
+        raise HTTPException(status_code=400, detail=f"File too large. Max size is {MAX_FILE_SIZE // (1024*1024)} MB.")
+
 
 def _save_temp(file: UploadFile) -> str:
     """Persist the upload to a temp path and return it."""
@@ -37,6 +52,8 @@ async def upload_reference(
     * Admins can upload with ``is_admin=True`` → ``owner="admin"``
     * Regular users always get ``owner="user_<id>"``
     """
+    _validate_pdf(file)
+
     if is_admin and current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Only admins can upload to the global dataset")
 

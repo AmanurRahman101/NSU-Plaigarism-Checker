@@ -42,15 +42,35 @@ export interface TokenResponse {
   access_token: string;
   token_type: string;
   user_id: number;
-  username: string;
+  nsu_id: string;
+  full_name: string;
+  email: string;
   role: string;
 }
 
 export interface AuthState {
   token: string | null;
   userId: number | null;
-  username: string | null;
+  nsuId: string | null;
+  fullName: string | null;
+  email: string | null;
   role: string | null;
+}
+
+// ── Check History ────────────────────────────────────────────────
+
+export interface CheckHistoryItem {
+  id: number;
+  document_name: string;
+  overall_plagiarism_percent: number;
+  total_pages: number;
+  total_sentences: number;
+  total_flagged: number;
+  created_at: string;
+}
+
+export interface CheckHistoryDetail extends CheckHistoryItem {
+  report_json: string;
 }
 
 // ── Upload ───────────────────────────────────────────────────────
@@ -58,4 +78,15 @@ export interface AuthState {
 export interface UploadResponse {
   message: string;
   chunks_added: number;
+}
+
+// ── User Management ─────────────────────────────────────────────
+
+export interface UserInfo {
+  id: number;
+  nsu_id: string;
+  full_name: string;
+  email: string;
+  role: string;
+  created_at: string;
 }

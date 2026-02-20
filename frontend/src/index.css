@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ── Custom highlight colors for plagiarism report ─────────────── */
 .highlight-critical {
   background-color: rgba(239, 68, 68, 0.3);

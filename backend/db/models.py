@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime
+from sqlalchemy import Column, Integer, String, Float, Text, DateTime, ForeignKey
 from sqlalchemy.sql import func
 from db.database import Base
 
@@ -7,7 +7,23 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
-    username = Column(String, unique=True, index=True, nullable=False)
+    nsu_id = Column(String, unique=True, index=True, nullable=False)
+    full_name = Column(String, nullable=False)
+    email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     role = Column(String, default="user")  # "admin" or "user"
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class CheckReport(Base):
+    __tablename__ = "check_reports"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    document_name = Column(String, nullable=False)
+    overall_plagiarism_percent = Column(Float, nullable=False)
+    total_pages = Column(Integer, nullable=False)
+    total_sentences = Column(Integer, nullable=False)
+    total_flagged = Column(Integer, nullable=False)
+    report_json = Column(Text, nullable=False)  # Full JSON report
     created_at = Column(DateTime, server_default=func.now())

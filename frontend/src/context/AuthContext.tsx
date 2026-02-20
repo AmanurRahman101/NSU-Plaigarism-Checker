@@ -26,7 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         /* ignore */
       }
     }
-    return { token: null, userId: null, username: null, role: null };
+    return { token: null, userId: null, nsuId: null, fullName: null, email: null, role: null };
   });
 
   useEffect(() => {
@@ -43,13 +43,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuth({
       token: data.access_token,
       userId: data.user_id,
-      username: data.username,
+      nsuId: data.nsu_id,
+      fullName: data.full_name,
+      email: data.email,
       role: data.role,
     });
   };
 
   const logout = () => {
-    setAuth({ token: null, userId: null, username: null, role: null });
+    setAuth({ token: null, userId: null, nsuId: null, fullName: null, email: null, role: null });
   };
 
   return (
