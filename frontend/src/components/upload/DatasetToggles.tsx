@@ -44,7 +44,7 @@ const ToggleCard = ({
       className={`relative flex items-start gap-4 p-4 rounded-xl border-2 text-left transition-all duration-200 w-full ${
         checked
           ? `${theme.borderChecked} ${theme.bgChecked}`
-          : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600"
+          : "border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-800 hover:border-slate-300 dark:hover:border-white/20"
       }`}
       whileHover={{ scale: 1.01 }}
       whileTap={{ scale: 0.99 }}
@@ -52,7 +52,7 @@ const ToggleCard = ({
       {/* Checkbox */}
       <div
         className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
-          checked ? `${theme.boxChecked}` : "bg-slate-200 dark:bg-slate-700 border-2 border-slate-300 dark:border-slate-600"
+          checked ? `${theme.boxChecked}` : "bg-slate-200 dark:bg-zinc-700 border-2 border-slate-300 dark:border-white/10"
         }`}
       >
         {checked && (
@@ -77,11 +77,11 @@ const ToggleCard = ({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <Icon className={`w-4 h-4 ${checked ? `${theme.iconChecked}` : "text-slate-400"}`} />
-          <span className={`font-semibold ${checked ? "text-slate-800 dark:text-slate-100" : "text-slate-600 dark:text-slate-400"}`}>
+          <span className={`font-semibold ${checked ? "text-slate-800 dark:text-zinc-100" : "text-slate-600 dark:text-zinc-400"}`}>
             {title}
           </span>
         </div>
-        <p className="text-sm text-slate-500 dark:text-slate-500 mt-1">
+        <p className="text-sm text-slate-500 dark:text-zinc-500 mt-1">
           {description}
         </p>
       </div>
@@ -97,7 +97,7 @@ export default function DatasetToggles({
 }: Props) {
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-3">
+      <p className="text-sm font-medium text-slate-700 dark:text-zinc-300 mb-3">
         Select datasets to check against:
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -181,20 +181,20 @@ export default function AdminPanel() {
         {/* Header */}
         <motion.div variants={itemVariants} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100">
+            <h1 className="text-3xl font-bold text-slate-800 dark:text-zinc-100">
               Admin Panel
             </h1>
-            <p className="text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-slate-500 dark:text-zinc-400 mt-1">
               Manage global corpus and user permissions
             </p>
           </div>
-          <div className="flex items-center gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+          <div className="flex items-center gap-2 p-1 bg-slate-100 dark:bg-zinc-800 rounded-xl">
             <button
               onClick={() => setActiveTab("corpus")}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === "corpus"
-                  ? "bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm"
-                  : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
+                  ? "bg-white dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 shadow-sm"
+                  : "text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-slate-300"
               }`}
             >
               <Database className="w-4 h-4" />
@@ -204,8 +204,8 @@ export default function AdminPanel() {
               onClick={() => setActiveTab("users")}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === "users"
-                  ? "bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm"
-                  : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
+                  ? "bg-white dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 shadow-sm"
+                  : "text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-slate-300"
               }`}
             >
               <Users className="w-4 h-4" />
@@ -227,7 +227,7 @@ export default function AdminPanel() {
             >
               {/* Upload Section */}
               <motion.div variants={itemVariants} className="glass rounded-2xl p-6">
-                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-4 flex items-center gap-2">
+                <h2 className="text-lg font-bold text-slate-800 dark:text-zinc-100 mb-4 flex items-center gap-2">
                   <Upload className="w-5 h-5 text-blue-600" />
                   Upload to Global Corpus
                 </h2>
@@ -246,7 +246,7 @@ export default function AdminPanel() {
                       exit={{ opacity: 0, height: 0 }}
                       className="mt-4 space-y-2"
                     >
-                      <p className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-2">
+                      <p className="text-sm font-medium text-slate-600 dark:text-zinc-400 mb-2">
                         Files to upload ({files.length})
                       </p>
                       {files.map((file, index) => (
@@ -255,11 +255,11 @@ export default function AdminPanel() {
                           initial={{ opacity: 0, x: -20 }}
                           animate={{ opacity: 1, x: 0 }}
                           exit={{ opacity: 0, x: 20 }}
-                          className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700"
+                          className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-white/10"
                         >
                           <div className="flex items-center gap-3">
                             <FileText className="w-5 h-5 text-slate-400" />
-                            <span className="text-sm text-slate-700 dark:text-slate-300">{file.name}</span>
+                            <span className="text-sm text-slate-700 dark:text-zinc-300">{file.name}</span>
                             <span className="text-xs text-slate-400">({(file.size / 1024).toFixed(1)} KB)</span>
                           </div>
                           <button
@@ -296,13 +296,13 @@ export default function AdminPanel() {
 
               {/* References List */}
               <motion.div variants={itemVariants} className="glass rounded-2xl overflow-hidden">
-                <div className="p-6 border-b border-slate-200 dark:border-slate-700">
+                <div className="p-6 border-b border-slate-200 dark:border-white/10">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-zinc-100 flex items-center gap-2">
                       <Database className="w-5 h-5 text-purple-600" />
                       Global Corpus
                     </h2>
-                    <span className="text-sm text-slate-500 dark:text-slate-400">
+                    <span className="text-sm text-slate-500 dark:text-zinc-400">
                       {refs.length} file{refs.length !== 1 ? "s" : ""} · {refs.reduce((sum, r) => sum + r.chunks, 0)} chunks
                     </span>
                   </div>
@@ -311,32 +311,32 @@ export default function AdminPanel() {
                 {refsLoading ? (
                   <div className="p-6 space-y-3">
                     {[...Array(3)].map((_, i) => (
-                      <div key={i} className="h-14 bg-slate-100 dark:bg-slate-800 rounded-xl shimmer" />
+                      <div key={i} className="h-14 bg-slate-100 dark:bg-zinc-800 rounded-xl shimmer" />
                     ))}
                   </div>
                 ) : refs.length === 0 ? (
                   <div className="p-12 text-center">
-                    <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
+                    <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mx-auto mb-4">
                       <Database className="w-8 h-8 text-slate-400" />
                     </div>
-                    <p className="text-slate-500 dark:text-slate-400">No reference papers in the global corpus yet.</p>
+                    <p className="text-slate-500 dark:text-zinc-400">No reference papers in the global corpus yet.</p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-200 dark:divide-slate-700">
+                  <div className="divide-y divide-slate-200 dark:divide-white/10">
                     {refs.map((ref, index) => (
                       <motion.div
                         key={ref.filename}
                         initial={{ opacity: 0, x: -20 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: index * 0.03 }}
-                        className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
+                        className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition-colors group"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-900/20 flex items-center justify-center flex-shrink-0">
                             <FileText className="w-5 h-5 text-purple-600 dark:text-purple-400" />
                           </div>
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">
+                            <p className="text-sm font-medium text-slate-700 dark:text-zinc-300 truncate">
                               {ref.filename}
                             </p>
                             <p className="text-xs text-slate-500">{ref.chunks} chunks</p>
@@ -384,20 +384,20 @@ export default function AdminPanel() {
                     placeholder="Search users by name, NSU ID, or email..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                    className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-800 text-slate-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                   />
                 </div>
               </motion.div>
 
               {/* Users List */}
               <motion.div variants={itemVariants} className="glass rounded-2xl overflow-hidden">
-                <div className="p-6 border-b border-slate-200 dark:border-slate-700">
+                <div className="p-6 border-b border-slate-200 dark:border-white/10">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-zinc-100 flex items-center gap-2">
                       <Users className="w-5 h-5 text-blue-600" />
                       User Management
                     </h2>
-                    <span className="text-sm text-slate-500 dark:text-slate-400">
+                    <span className="text-sm text-slate-500 dark:text-zinc-400">
                       {filteredUsers.length} user{filteredUsers.length !== 1 ? "s" : ""}
                     </span>
                   </div>
@@ -406,39 +406,39 @@ export default function AdminPanel() {
                 {usersLoading ? (
                   <div className="p-6 space-y-3">
                     {[...Array(4)].map((_, i) => (
-                      <div key={i} className="h-16 bg-slate-100 dark:bg-slate-800 rounded-xl shimmer" />
+                      <div key={i} className="h-16 bg-slate-100 dark:bg-zinc-800 rounded-xl shimmer" />
                     ))}
                   </div>
                 ) : filteredUsers.length === 0 ? (
                   <div className="p-12 text-center">
-                    <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
+                    <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mx-auto mb-4">
                       <Users className="w-8 h-8 text-slate-400" />
                     </div>
-                    <p className="text-slate-500 dark:text-slate-400">
+                    <p className="text-slate-500 dark:text-zinc-400">
                       {searchQuery ? "No users match your search." : "No users found."}
                     </p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-200 dark:divide-slate-700">
+                  <div className="divide-y divide-slate-200 dark:divide-white/10">
                     {filteredUsers.map((user, index) => (
                       <motion.div
                         key={user.id}
                         initial={{ opacity: 0, x: -20 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: index * 0.03 }}
-                        className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                        className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition-colors"
                       >
                         <div className="flex items-center gap-4 min-w-0">
                           <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-lg font-bold flex-shrink-0 ${
                             user.role === "admin" 
                               ? "bg-gradient-to-br from-purple-500 to-purple-600 text-white" 
-                              : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                              : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400"
                           }`}>
                             {user.full_name.charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <p className="font-semibold text-slate-800 dark:text-slate-100">
+                              <p className="font-semibold text-slate-800 dark:text-zinc-100">
                                 {user.full_name}
                               </p>
                               {user.role === "admin" && (
@@ -448,7 +448,7 @@ export default function AdminPanel() {
                                 </span>
                               )}
                             </div>
-                            <p className="text-sm text-slate-500 dark:text-slate-400">
+                            <p className="text-sm text-slate-500 dark:text-zinc-400">
                               {user.nsu_id} · {user.email}
                             </p>
                           </div>

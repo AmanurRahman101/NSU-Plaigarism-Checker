@@ -104,10 +104,10 @@ export default function CheckPage() {
       >
         {/* Header */}
         <motion.div variants={itemVariants}>
-          <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100">
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-zinc-100">
             Plagiarism Check
           </h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-slate-500 dark:text-zinc-400 mt-1">
             Upload a document to analyze against our reference corpus
           </p>
         </motion.div>
@@ -129,7 +129,7 @@ export default function CheckPage() {
                     <FileText className="w-5 h-5 text-blue-600 dark:text-blue-400" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-slate-800 dark:text-slate-100 truncate">
+                    <p className="font-medium text-slate-800 dark:text-zinc-100 truncate">
                       {file.name}
                     </p>
                     <p className="text-sm text-slate-500">
@@ -150,7 +150,7 @@ export default function CheckPage() {
             )}
           </AnimatePresence>
 
-          <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-700">
+          <div className="mt-6 pt-6 border-t border-slate-200 dark:border-white/10">
             <DatasetToggles
               checkAdmin={checkAdmin}
               checkPrivate={checkPrivate}
@@ -224,7 +224,7 @@ export default function CheckPage() {
               exit={{ opacity: 0, y: -20 }}
               className="glass rounded-2xl p-6 sm:p-8"
             >
-              <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-6">
+              <h3 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 mb-6">
                 Analysis in Progress
               </h3>
               <div className="space-y-4">
@@ -246,7 +246,7 @@ export default function CheckPage() {
                           ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400"
                           : isActive
                             ? "bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400"
-                            : "bg-slate-100 dark:bg-slate-800 text-slate-400"
+                            : "bg-slate-100 dark:bg-zinc-800 text-slate-400 dark:text-zinc-500"
                       }`}>
                         {isCompleted ? (
                           <CheckCircle2 className="w-5 h-5" />
@@ -265,7 +265,7 @@ export default function CheckPage() {
                           ? "text-emerald-600 dark:text-emerald-400 line-through opacity-60"
                           : isActive
                             ? "text-blue-600 dark:text-blue-400"
-                            : "text-slate-400"
+                            : "text-slate-400 dark:text-zinc-500"
                       }`}>
                         {step.label}
                       </span>

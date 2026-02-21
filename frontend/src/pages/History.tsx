@@ -125,22 +125,22 @@ export default function History() {
         {/* Header */}
         <motion.div variants={itemVariants} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100">
+            <h1 className="text-3xl font-bold text-slate-800 dark:text-zinc-100">
               Check History
             </h1>
-            <p className="text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-slate-500 dark:text-zinc-400 mt-1">
               Review your past plagiarism checks and reports
             </p>
           </div>
           <div className="flex items-center gap-2">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 dark:text-zinc-500" />
               <input
                 type="text"
                 placeholder="Search documents..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all w-full sm:w-64"
+                className="pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 text-slate-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all w-full sm:w-64"
               />
             </div>
           </div>
@@ -162,8 +162,8 @@ export default function History() {
               transition={{ delay: 0.1 + index * 0.05 }}
               whileHover={{ y: -2 }}
             >
-              <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{stat.value}</p>
-              <p className="text-sm text-slate-500 dark:text-slate-400">{stat.label}</p>
+              <p className="text-2xl font-bold text-slate-800 dark:text-zinc-100">{stat.value}</p>
+              <p className="text-sm text-slate-500 dark:text-zinc-400">{stat.label}</p>
             </motion.div>
           ))}
         </motion.div>
@@ -173,25 +173,25 @@ export default function History() {
           {loading ? (
             <div className="p-6 space-y-3">
               {[...Array(5)].map((_, i) => (
-                <div key={i} className="h-20 bg-slate-100 dark:bg-slate-800 rounded-xl shimmer" />
+                <div key={i} className="h-20 bg-slate-100 dark:bg-zinc-800 rounded-xl shimmer" />
               ))}
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="p-12 text-center">
-              <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
-                <FileText className="w-8 h-8 text-slate-400" />
+              <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mx-auto mb-4">
+                <FileText className="w-8 h-8 text-slate-400 dark:text-zinc-500" />
               </div>
-              <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-2">
+              <h3 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 mb-2">
                 {searchQuery ? "No matches found" : "No checks yet"}
               </h3>
-              <p className="text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+              <p className="text-slate-500 dark:text-zinc-400 max-w-md mx-auto">
                 {searchQuery 
                   ? "Try adjusting your search terms." 
                   : "Upload a document to check for plagiarism and see your results here."}
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-slate-700">
+            <div className="divide-y divide-slate-200 dark:divide-white/10">
               {filteredItems.map((item, index) => {
                 const status = getStatusConfig(item.overall_plagiarism_percent);
                 const StatusIcon = status.icon;
@@ -202,7 +202,7 @@ export default function History() {
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: index * 0.03 }}
-                    className="p-4 sm:p-6 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
+                    className="p-4 sm:p-6 hover:bg-slate-50 dark:hover:bg-zinc-800/50/50 transition-colors group"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="flex items-start gap-4">
@@ -210,10 +210,10 @@ export default function History() {
                           <StatusIcon className={`w-6 h-6 ${status.color}`} />
                         </div>
                         <div className="min-w-0">
-                          <h3 className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                          <h3 className="font-semibold text-slate-800 dark:text-zinc-100 truncate">
                             {item.document_name}
                           </h3>
-                          <div className="flex items-center gap-3 mt-1 text-sm text-slate-500 dark:text-slate-400">
+                          <div className="flex items-center gap-3 mt-1 text-sm text-slate-500 dark:text-zinc-400">
                             <span className="flex items-center gap-1">
                               <Clock className="w-4 h-4" />
                               {formatDate(item.created_at)}
@@ -231,7 +231,7 @@ export default function History() {
                           <span className={`text-2xl font-bold ${status.color}`}>
                             {item.overall_plagiarism_percent}%
                           </span>
-                          <p className="text-xs text-slate-400">{status.label}</p>
+                          <p className="text-xs text-slate-400 dark:text-zinc-500">{status.label}</p>
                         </div>
                         <motion.button
                           onClick={() => viewReport(item.id)}
@@ -272,16 +272,16 @@ export default function History() {
               >
                 <div className="h-full glass-strong rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col">
                   {/* Modal Header */}
-                  <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-200 dark:border-slate-700">
+                  <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-200 dark:border-white/10">
                     <div>
-                      <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+                      <h2 className="text-lg font-bold text-slate-800 dark:text-zinc-100">
                         Report Details
                       </h2>
                       <p className="text-sm text-slate-500">{activeReport.document_name}</p>
                     </div>
                     <button
                       onClick={() => setActiveReport(null)}
-                      className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800/50 transition-colors"
                     >
                       <X className="w-5 h-5 text-slate-500" />
                     </button>
@@ -317,7 +317,7 @@ export default function History() {
                   animate={{ rotate: 360 }}
                   transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                 />
-                <p className="text-slate-600 dark:text-slate-400 font-medium">Loading report...</p>
+                <p className="text-slate-600 dark:text-zinc-400 font-medium">Loading report...</p>
               </motion.div>
             </motion.div>
           )}

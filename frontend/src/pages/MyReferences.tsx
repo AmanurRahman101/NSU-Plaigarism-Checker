@@ -135,11 +135,11 @@ export default function MyReferences() {
             <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center">
               <FolderOpen className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100">
+            <h1 className="text-3xl font-bold text-slate-800 dark:text-zinc-100">
               My References
             </h1>
           </div>
-          <p className="text-slate-500 dark:text-slate-400 max-w-2xl">
+          <p className="text-slate-500 dark:text-zinc-400 max-w-2xl">
             Upload your own reference PDFs to build a private dataset. These are
             only visible to you and can be used during plagiarism checks by toggling
             "My Private Dataset".
@@ -149,20 +149,20 @@ export default function MyReferences() {
         {/* Stats */}
         <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           <div className="glass rounded-2xl p-4">
-            <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{refs.length}</p>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Total Files</p>
+            <p className="text-2xl font-bold text-slate-800 dark:text-zinc-100">{refs.length}</p>
+            <p className="text-sm text-slate-500 dark:text-zinc-400">Total Files</p>
           </div>
           <div className="glass rounded-2xl p-4">
-            <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+            <p className="text-2xl font-bold text-slate-800 dark:text-zinc-100">
               {refs.reduce((sum, r) => sum + r.chunks, 0)}
             </p>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Total Chunks</p>
+            <p className="text-sm text-slate-500 dark:text-zinc-400">Total Chunks</p>
           </div>
           <div className="glass rounded-2xl p-4 col-span-2 sm:col-span-1">
-            <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+            <p className="text-2xl font-bold text-slate-800 dark:text-zinc-100">
               {files.length > 0 ? files.length : "Ready"}
             </p>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-slate-500 dark:text-zinc-400">
               {files.length > 0 ? "Files Queued" : "To Upload"}
             </p>
           </div>
@@ -170,7 +170,7 @@ export default function MyReferences() {
 
         {/* Upload Section */}
         <motion.div variants={itemVariants} className="glass rounded-2xl p-6 sm:p-8 pb-28 sm:pb-8">
-          <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-4 flex items-center gap-2">
+          <h2 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 mb-4 flex items-center gap-2">
             <Upload className="w-5 h-5 text-blue-600" />
             Upload References
           </h2>
@@ -189,7 +189,7 @@ export default function MyReferences() {
                 exit={{ opacity: 0, height: 0 }}
                 className="mt-6 space-y-3"
               >
-                <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
+                <p className="text-sm font-medium text-slate-600 dark:text-zinc-400">
                   Files to upload ({files.length})
                 </p>
                 <div className="space-y-2">
@@ -200,14 +200,14 @@ export default function MyReferences() {
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, x: 20 }}
                       transition={{ delay: index * 0.05 }}
-                      className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 group"
+                      className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-white/10 group"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center flex-shrink-0">
                           <FileText className="w-5 h-5 text-blue-600 dark:text-blue-400" />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">
+                          <p className="text-sm font-medium text-slate-700 dark:text-zinc-300 truncate">
                             {file.name}
                           </p>
                           <p className="text-xs text-slate-500">{formatFileSize(file.size)}</p>
@@ -267,13 +267,13 @@ export default function MyReferences() {
 
         {/* Existing References */}
         <motion.div variants={itemVariants} className="glass rounded-2xl overflow-hidden">
-          <div className="p-6 border-b border-slate-200 dark:border-slate-700">
+          <div className="p-6 border-b border-slate-200 dark:border-white/10">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+              <h2 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 flex items-center gap-2">
                 <Database className="w-5 h-5 text-emerald-600" />
                 My Private Dataset
               </h2>
-              <span className="text-sm text-slate-500 dark:text-slate-400">
+              <span className="text-sm text-slate-500 dark:text-zinc-400">
                 {refs.length} file{refs.length !== 1 ? "s" : ""} · {refs.reduce((sum, r) => sum + r.chunks, 0)} chunks
               </span>
             </div>
@@ -282,37 +282,37 @@ export default function MyReferences() {
           {refsLoading ? (
             <div className="p-6 space-y-3">
               {[...Array(3)].map((_, i) => (
-                <div key={i} className="h-16 bg-slate-100 dark:bg-slate-800 rounded-xl shimmer" />
+                <div key={i} className="h-16 bg-slate-100 dark:bg-zinc-800 rounded-xl shimmer" />
               ))}
             </div>
           ) : refs.length === 0 ? (
             <div className="p-12 text-center">
-              <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
+              <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mx-auto mb-4">
                 <FolderOpen className="w-8 h-8 text-slate-400" />
               </div>
-              <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-2">
+              <h3 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 mb-2">
                 No references yet
               </h3>
-              <p className="text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+              <p className="text-slate-500 dark:text-zinc-400 max-w-md mx-auto">
                 Upload reference papers to build your private dataset for plagiarism checks.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-slate-700">
+            <div className="divide-y divide-slate-200 dark:divide-white/10">
               {refs.map((ref, index) => (
                 <motion.div
                   key={ref.filename}
                   initial={{ opacity: 0, x: -20 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: index * 0.03 }}
-                  className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
+                  className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition-colors group"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center flex-shrink-0">
                       <FileText className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">
+                      <p className="text-sm font-medium text-slate-700 dark:text-zinc-300 truncate">
                         {ref.filename}
                       </p>
                       <p className="text-xs text-slate-500">{ref.chunks} chunks</p>

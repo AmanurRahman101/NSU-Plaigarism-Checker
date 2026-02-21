@@ -17,7 +17,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <ThemeProvider>
-          <div className="min-h-screen bg-slate-100 dark:bg-slate-900 flex flex-col transition-colors">
+          <div className="min-h-screen bg-slate-100 dark:bg-[#09090b] flex flex-col transition-colors">
             <Navbar />
             <main className="flex-1">
               <Routes>

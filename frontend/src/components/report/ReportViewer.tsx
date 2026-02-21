@@ -40,17 +40,17 @@ export default function ReportViewer({ report }: Props) {
           return (
             <motion.div
               key={item.label}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl ${item.bg} border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors cursor-help`}
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl ${item.bg} border border-transparent hover:border-slate-200 dark:hover:border-white/20 transition-colors cursor-help`}
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: 0.2 + index * 0.05 }}
               whileHover={{ scale: 1.02 }}
             >
               <div className={`w-3 h-3 rounded-full ${item.color}`} />
-              <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                 {item.label}
               </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="text-xs text-slate-500 dark:text-zinc-400">
                 {item.range}
               </span>
             </motion.div>
@@ -67,9 +67,9 @@ export default function ReportViewer({ report }: Props) {
           animate={{ opacity: 1, x: 0 }}
           transition={{ delay: 0.3, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
         >
-          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 flex items-center gap-2">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-zinc-800/50 flex items-center gap-2">
             <FileText className="w-4 h-4 text-slate-500" />
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+            <span className="text-sm font-medium text-slate-700 dark:text-zinc-300">
               Document Analysis
             </span>
             <span className="ml-auto text-xs text-slate-500">
@@ -110,7 +110,7 @@ export default function ReportViewer({ report }: Props) {
                 className="h-full flex flex-col items-center justify-center p-8 text-center"
               >
                 <motion.div
-                  className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4"
+                  className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mb-4"
                   animate={{ 
                     scale: [1, 1.05, 1],
                     rotate: [0, 5, -5, 0]
@@ -121,12 +121,12 @@ export default function ReportViewer({ report }: Props) {
                     ease: "easeInOut"
                   }}
                 >
-                  <CheckCircle2 className="w-8 h-8 text-slate-400" />
+                  <CheckCircle2 className="w-8 h-8 text-slate-400 dark:text-zinc-500" />
                 </motion.div>
-                <p className="text-slate-600 dark:text-slate-400 font-medium mb-1">
+                <p className="text-slate-600 dark:text-zinc-400 font-medium mb-1">
                   Select a highlighted sentence
                 </p>
-                <p className="text-sm text-slate-500 dark:text-slate-500">
+                <p className="text-sm text-slate-500 dark:text-zinc-500">
                   Click any highlighted text in the document to view its source and AI analysis
                 </p>
               </motion.div>

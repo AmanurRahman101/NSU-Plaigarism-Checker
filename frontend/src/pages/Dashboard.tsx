@@ -125,7 +125,7 @@ export default function Dashboard() {
         className="space-y-8"
       >
         {/* Welcome Section */}
-        <motion.div variants={itemVariants} className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 to-slate-800 dark:from-slate-800 dark:to-slate-900 p-8 sm:p-10 text-white shadow-xl">
+        <motion.div variants={itemVariants} className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 to-slate-800 dark:from-black dark:to-zinc-900 p-8 sm:p-10 text-white shadow-xl">
           <div className="absolute inset-0 opacity-30">
             <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500/20 rounded-full blur-3xl" />
             <div className="absolute bottom-0 left-0 w-64 h-64 bg-purple-500/20 rounded-full blur-3xl" />
@@ -171,8 +171,8 @@ export default function Dashboard() {
                 <div className={`w-10 h-10 rounded-xl ${theme.bg} flex items-center justify-center mb-3`}>
                   <Icon className={`w-5 h-5 ${theme.text}`} />
                 </div>
-                <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{stat.value}</p>
-                <p className="text-sm text-slate-500 dark:text-slate-400">{stat.label}</p>
+                <p className="text-2xl font-bold text-slate-800 dark:text-zinc-100">{stat.value}</p>
+                <p className="text-sm text-slate-500 dark:text-zinc-400">{stat.label}</p>
               </motion.div>
             );
           })}
@@ -180,7 +180,7 @@ export default function Dashboard() {
 
         {/* Bento Grid */}
         <motion.div variants={itemVariants}>
-          <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-4">Quick Actions</h2>
+          <h2 className="text-xl font-bold text-slate-800 dark:text-zinc-100 mb-4">Quick Actions</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {cards.map((card, index) => {
               const Icon = card.icon;
@@ -208,16 +208,16 @@ export default function Dashboard() {
                       </div>
 
                       {/* Content */}
-                      <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                      <h3 className="text-lg font-bold text-slate-800 dark:text-zinc-100 mb-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                         {card.title}
                       </h3>
-                      <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed">
+                      <p className="text-slate-500 dark:text-zinc-400 text-sm leading-relaxed">
                         {card.description}
                       </p>
 
                       {/* Arrow */}
-                      <div className="absolute bottom-6 right-6 w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-x-2 group-hover:translate-x-0">
-                        <ArrowUpRight className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+                      <div className="absolute bottom-6 right-6 w-10 h-10 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-x-2 group-hover:translate-x-0">
+                        <ArrowUpRight className="w-5 h-5 text-slate-600 dark:text-zinc-400" />
                       </div>
                     </motion.div>
                   </Link>
@@ -231,7 +231,7 @@ export default function Dashboard() {
         {recentChecks.length > 0 && (
           <motion.div variants={itemVariants}>
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100">Recent Checks</h2>
+              <h2 className="text-xl font-bold text-slate-800 dark:text-zinc-100">Recent Checks</h2>
               <Link 
                 to="/history" 
                 className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors flex items-center gap-1"
@@ -241,11 +241,11 @@ export default function Dashboard() {
               </Link>
             </div>
             <div className="glass rounded-2xl overflow-hidden">
-              <div className="divide-y divide-slate-200 dark:divide-slate-700">
+              <div className="divide-y divide-slate-200 dark:divide-white/10">
                 {recentChecks.map((item, index) => (
                   <motion.div
                     key={item.id}
-                    className="p-4 sm:p-5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                    className="p-4 sm:p-5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition-colors"
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: 0.4 + index * 0.05 }}
@@ -255,10 +255,10 @@ export default function Dashboard() {
                         <FileText className={`w-5 h-5 ${pctColor(item.overall_plagiarism_percent)}`} />
                       </div>
                       <div className="min-w-0">
-                        <p className="font-medium text-slate-800 dark:text-slate-100 truncate">
+                        <p className="font-medium text-slate-800 dark:text-zinc-100 truncate">
                           {item.document_name}
                         </p>
-                        <p className="text-sm text-slate-500 dark:text-slate-400">
+                        <p className="text-sm text-slate-500 dark:text-zinc-400">
                           {new Date(item.created_at).toLocaleDateString("en-US", { 
                             month: "short", 
                             day: "numeric",
@@ -273,15 +273,15 @@ export default function Dashboard() {
                         <span className={`text-lg font-bold ${pctColor(item.overall_plagiarism_percent)}`}>
                           {item.overall_plagiarism_percent}%
                         </span>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-xs text-slate-400 dark:text-zinc-500">
                           {item.total_flagged} flagged
                         </p>
                       </div>
                       <Link
                         to="/history"
-                        className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                        className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700 transition-colors"
                       >
-                        <ArrowUpRight className="w-5 h-5 text-slate-400" />
+                        <ArrowUpRight className="w-5 h-5 text-slate-400 dark:text-zinc-500" />
                       </Link>
                     </div>
                   </motion.div>
@@ -297,13 +297,13 @@ export default function Dashboard() {
             variants={itemVariants}
             className="glass rounded-2xl p-12 text-center"
           >
-            <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
-              <AlertCircle className="w-8 h-8 text-slate-400" />
+            <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mx-auto mb-4">
+              <AlertCircle className="w-8 h-8 text-slate-400 dark:text-zinc-500" />
             </div>
-            <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-2">
+            <h3 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 mb-2">
               No checks yet
             </h3>
-            <p className="text-slate-500 dark:text-slate-400 mb-6 max-w-md mx-auto">
+            <p className="text-slate-500 dark:text-zinc-400 mb-6 max-w-md mx-auto">
               Start by uploading a document to check for plagiarism against our reference corpus.
             </p>
             <Link

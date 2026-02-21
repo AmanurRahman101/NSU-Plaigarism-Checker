@@ -55,10 +55,10 @@ export default function ConfirmModal({
                     <AlertTriangle className="w-6 h-6 text-red-600 dark:text-red-400" />
                   </div>
                   <div className="flex-1">
-                    <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+                    <h3 className="text-lg font-bold text-slate-800 dark:text-zinc-100">
                       {title}
                     </h3>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                    <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
                       {message}
                     </p>
                   </div>
@@ -69,7 +69,7 @@ export default function ConfirmModal({
               <div className="flex gap-3 p-6 pt-2">
                 <motion.button
                   onClick={onCancel}
-                  className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 font-medium hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                 >

@@ -48,7 +48,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 overflow-hidden">
+    <div className="min-h-screen flex bg-slate-50 dark:bg-[#09090b] overflow-hidden">
       {/* Left Side - Branding */}
       <motion.div 
         className="hidden lg:flex lg:w-1/2 xl:w-3/5 relative overflow-hidden"
@@ -178,7 +178,7 @@ export default function Login() {
             <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-600 to-blue-800 flex items-center justify-center shadow-lg">
               <Shield className="w-6 h-6 text-white" />
             </div>
-            <span className="text-xl font-bold text-slate-800 dark:text-slate-100">
+            <span className="text-xl font-bold text-slate-800 dark:text-zinc-100">
               NSU Plagiarism Checker
             </span>
           </div>
@@ -193,13 +193,13 @@ export default function Login() {
             {/* Header */}
             <div className="text-center mb-8">
               <motion.h2 
-                className="text-2xl font-bold text-slate-800 dark:text-slate-100 mb-2"
+                className="text-2xl font-bold text-slate-800 dark:text-zinc-100 mb-2"
                 layout
               >
                 {isRegister ? "Create Account" : "Welcome Back"}
               </motion.h2>
               <motion.p 
-                className="text-slate-500 dark:text-slate-400"
+                className="text-slate-500 dark:text-zinc-400"
                 layout
               >
                 {isRegister 
@@ -252,7 +252,7 @@ export default function Login() {
                         placeholder="Full Name"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        className="w-full pl-12 pr-4 py-3.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200"
+                        className="w-full pl-12 pr-4 py-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 text-slate-800 dark:text-zinc-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200"
                         required
                       />
                     </div>
@@ -267,7 +267,7 @@ export default function Login() {
                         placeholder="Email Address"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        className="w-full pl-12 pr-4 py-3.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200"
+                        className="w-full pl-12 pr-4 py-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 text-slate-800 dark:text-zinc-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200"
                         required
                       />
                     </div>
@@ -285,7 +285,7 @@ export default function Login() {
                   placeholder="NSU ID"
                   value={nsuId}
                   onChange={(e) => setNsuId(e.target.value)}
-                  className="w-full pl-12 pr-4 py-3.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200"
+                  className="w-full pl-12 pr-4 py-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 text-slate-800 dark:text-zinc-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200"
                   required
                 />
               </div>
@@ -300,7 +300,7 @@ export default function Login() {
                   placeholder="Password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-12 pr-12 py-3.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200"
+                  className="w-full pl-12 pr-12 py-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 text-slate-800 dark:text-zinc-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200"
                   required
                 />
                 <button
@@ -337,7 +337,7 @@ export default function Login() {
 
             {/* Toggle */}
             <div className="mt-8 text-center">
-              <p className="text-slate-500 dark:text-slate-400 text-sm">
+              <p className="text-slate-500 dark:text-zinc-400 text-sm">
                 {isRegister ? "Already have an account?" : "Don't have an account?"}
               </p>
               <motion.button
@@ -354,7 +354,7 @@ export default function Login() {
 
           {/* Footer */}
           <motion.p 
-            className="mt-8 text-center text-slate-400 dark:text-slate-500 text-xs"
+            className="mt-8 text-center text-slate-400 dark:text-zinc-500 text-xs"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.5 }}

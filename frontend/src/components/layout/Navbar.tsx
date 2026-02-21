@@ -80,7 +80,7 @@ export default function Navbar() {
                         className={`relative px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
                           active 
                             ? "text-blue-600 dark:text-blue-400" 
-                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                            : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                         }`}
                       >
                         <Icon className="w-4 h-4" />
@@ -102,7 +102,7 @@ export default function Navbar() {
                       className={`relative px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
                         isActive("/admin")
                           ? "text-purple-600 dark:text-purple-400"
-                          : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                          : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                       }`}
                     >
                       <Settings className="w-4 h-4" />
@@ -123,7 +123,7 @@ export default function Navbar() {
                   {/* Theme Toggle */}
                   <motion.button
                     onClick={toggle}
-                    className="p-2.5 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    className="p-2.5 rounded-xl text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800/50 transition-colors"
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
@@ -149,14 +149,14 @@ export default function Navbar() {
                   <div className="hidden lg:block relative">
                     <motion.button
                       onClick={() => setUserMenuOpen(!userMenuOpen)}
-                      className="flex items-center gap-2 pl-2 pr-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      className="flex items-center gap-2 pl-2 pr-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800/50 transition-colors"
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                     >
                       <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-sm font-semibold">
                         {fullName?.charAt(0).toUpperCase() || "U"}
                       </div>
-                      <span className="text-sm font-medium text-slate-700 dark:text-slate-300 max-w-[120px] truncate">
+                      <span className="text-sm font-medium text-slate-700 dark:text-zinc-300 max-w-[120px] truncate">
                         {fullName}
                       </span>
                       <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${userMenuOpen ? "rotate-180" : ""}`} />
@@ -179,9 +179,9 @@ export default function Navbar() {
                             exit={{ opacity: 0, y: 10, scale: 0.95 }}
                             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                           >
-                            <div className="p-4 border-b border-slate-200 dark:border-slate-700">
-                              <p className="font-semibold text-slate-800 dark:text-slate-100">{fullName}</p>
-                              <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">{isAdmin ? "Administrator" : "User"}</p>
+                            <div className="p-4 border-b border-slate-200 dark:border-white/10">
+                              <p className="font-semibold text-slate-800 dark:text-zinc-100">{fullName}</p>
+                              <p className="text-xs text-slate-500 dark:text-zinc-400 capitalize">{isAdmin ? "Administrator" : "User"}</p>
                             </div>
                             <button
                               onClick={handleLogout}
@@ -198,7 +198,7 @@ export default function Navbar() {
 
                   {/* Mobile Menu Button */}
                   <motion.button
-                    className="lg:hidden p-2.5 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    className="lg:hidden p-2.5 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800/50 transition-colors"
                     onClick={() => setMobileOpen(!mobileOpen)}
                     whileTap={{ scale: 0.95 }}
                   >
@@ -245,13 +245,13 @@ export default function Navbar() {
           >
             <div className="glass-strong rounded-2xl shadow-xl overflow-hidden">
               {/* User Info */}
-              <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex items-center gap-3">
+              <div className="p-4 border-b border-slate-200 dark:border-white/10 flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-semibold">
                   {fullName?.charAt(0).toUpperCase() || "U"}
                 </div>
                 <div>
-                  <p className="font-semibold text-slate-800 dark:text-slate-100">{fullName}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">{isAdmin ? "Administrator" : "User"}</p>
+                  <p className="font-semibold text-slate-800 dark:text-zinc-100">{fullName}</p>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400 capitalize">{isAdmin ? "Administrator" : "User"}</p>
                 </div>
               </div>
 
@@ -273,7 +273,7 @@ export default function Navbar() {
                         className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
                           active
                             ? "bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400"
-                            : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800/50"
                         }`}
                       >
                         <Icon className="w-5 h-5" />
@@ -295,7 +295,7 @@ export default function Navbar() {
                       className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
                         isActive("/admin")
                           ? "bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400"
-                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800/50"
                       }`}
                     >
                       <Settings className="w-5 h-5" />
@@ -306,7 +306,7 @@ export default function Navbar() {
               </nav>
 
               {/* Logout */}
-              <div className="p-2 border-t border-slate-200 dark:border-slate-700">
+              <div className="p-2 border-t border-slate-200 dark:border-white/10">
                 <button
                   onClick={() => {
                     setMobileOpen(false);

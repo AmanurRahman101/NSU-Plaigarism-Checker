@@ -105,26 +105,26 @@ export default function UploadZone({
           >
             <Upload 
               className={`w-8 h-8 transition-colors duration-200 ${
-                dragActive ? "text-blue-600 dark:text-blue-400" : "text-slate-400 dark:text-slate-500"
+                dragActive ? "text-blue-600 dark:text-blue-400" : "text-slate-400 dark:text-zinc-500"
               }`} 
             />
           </motion.div>
 
           <motion.p 
-            className="text-slate-600 dark:text-slate-300 font-medium text-center mb-1"
+            className="text-slate-600 dark:text-zinc-300 font-medium text-center mb-1"
             animate={{ y: dragActive ? -2 : 0 }}
           >
             {dragActive ? "Drop files here" : label}
           </motion.p>
           
-          <p className="text-sm text-slate-400 dark:text-slate-500 text-center">
+          <p className="text-sm text-slate-400 dark:text-zinc-500 text-center">
             Supports PDF files up to 50MB
           </p>
 
           {/* File Type Icons */}
           <div className="flex items-center gap-2 mt-4">
             <motion.div 
-              className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-400"
+              className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-zinc-800 text-xs font-medium text-slate-600 dark:text-zinc-400"
               whileHover={{ scale: 1.05, backgroundColor: "rgba(59, 130, 246, 0.1)" }}
             >
               PDF
@@ -154,7 +154,7 @@ export default function UploadZone({
             exit={{ opacity: 0, height: 0 }}
             className="space-y-2"
           >
-            <p className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-2">
+            <p className="text-sm font-medium text-slate-600 dark:text-zinc-400 mb-2">
               Recently added
             </p>
             {recentFiles.map((file, index) => (
@@ -165,16 +165,16 @@ export default function UploadZone({
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 20 }}
                 transition={{ delay: index * 0.05 }}
-                className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 group"
+                className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-white/10 group"
               >
                 <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center flex-shrink-0">
                   <File className="w-5 h-5 text-blue-600 dark:text-blue-400" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">
+                  <p className="text-sm font-medium text-slate-700 dark:text-zinc-200 truncate">
                     {file.name}
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
                     {formatFileSize(file.size)}
                   </p>
                 </div>
