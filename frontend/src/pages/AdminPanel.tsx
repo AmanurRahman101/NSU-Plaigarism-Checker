@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
+import { 
+  Upload, 
+  Trash2, 
+  Users, 
+  Database, 
+  Crown, 
+  FileText, 
+  X,
+  Search
+} from "lucide-react";
 import api from "../api/client";
 import UploadZone from "../components/upload/UploadZone";
 import ConfirmModal from "../components/ui/ConfirmModal";
@@ -10,6 +21,28 @@ interface RefFile {
   chunks: number;
 }
 
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.05,
+      delayChildren: 0.1,
+    },
+  },
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.4,
+    },
+  },
+};
+
 export default function AdminPanel() {
   /* ── Reference state ─────────────────────────── */
   const [files, setFiles] = useState<File[]>([]);
@@ -18,11 +51,13 @@ export default function AdminPanel() {
   const [refsLoading, setRefsLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"corpus" | "users">("corpus");
 
   /* ── User management state ───────────────────── */
   const [users, setUsers] = useState<UserInfo[]>([]);
   const [usersLoading, setUsersLoading] = useState(true);
   const [promoting, setPromoting] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
   /* ── Fetch refs ──────────────────────────────── */
   const fetchRefs = useCallback(async () => {
@@ -121,214 +156,348 @@ export default function AdminPanel() {
     }
   };
 
+  const filteredUsers = users.filter(u => 
+    u.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    u.nsu_id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    u.email.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const formatDate = (dateStr: string) => {
+    return new Date(dateStr).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  };
+
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 space-y-8">
-      <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
-        Admin Panel
-      </h1>
-
-      {/* ─── GLOBAL CORPUS ────────────────────────────────── */}
-      <section className="space-y-4">
-        <h2 className="text-lg font-semibold text-slate-700 dark:text-slate-200">
-          Global Corpus
-        </h2>
-        <p className="text-slate-500 dark:text-slate-400 text-sm">
-          Upload reference PDFs to the admin global dataset. These will be
-          accessible to all users for plagiarism checks.
-        </p>
-
-        {/* Upload section */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow p-6 space-y-4">
-          <UploadZone
-            onFile={handleAdd}
-            label="Drop reference PDFs here, or click to browse (multiple allowed)"
-            multiple
-          />
-
-          {files.length > 0 && (
-            <ul className="text-sm text-slate-600 dark:text-slate-300 space-y-1">
-              {files.map((f, i) => (
-                <li key={i} className="flex items-center gap-2">
-                  <span className="text-purple-500">&#x2022;</span>
-                  {f.name}{" "}
-                  <span className="text-slate-400">
-                    ({(f.size / 1024).toFixed(1)} KB)
-                  </span>
-                  <button
-                    onClick={() =>
-                      setFiles((prev) => prev.filter((_, idx) => idx !== i))
-                    }
-                    className="text-red-400 hover:text-red-600 text-xs ml-auto"
-                  >
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <button
-            onClick={handleUploadAll}
-            disabled={files.length === 0 || loading}
-            className="bg-purple-600 hover:bg-purple-700 text-white font-semibold px-6 py-2 rounded-lg transition disabled:opacity-50"
-          >
-            {loading
-              ? "Ingesting..."
-              : `Upload ${files.length} file${files.length !== 1 ? "s" : ""} to Global Corpus`}
-          </button>
-        </div>
-
-        {/* Existing global references */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow p-6">
-          <h3 className="text-md font-semibold text-slate-800 dark:text-slate-100 mb-3">
-            Global Corpus References
-          </h3>
-
-          {refsLoading ? (
-            <div className="space-y-2">
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className="h-8 bg-slate-100 dark:bg-slate-700 rounded animate-pulse" />
-              ))}
-            </div>
-          ) : refs.length === 0 ? (
-            <p className="text-sm text-slate-400 italic">
-              No reference papers in the global corpus yet.
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <motion.div
+        variants={containerVariants}
+        initial="hidden"
+        animate="visible"
+        className="space-y-8"
+      >
+        {/* Header */}
+        <motion.div variants={itemVariants} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100">
+              Admin Panel
+            </h1>
+            <p className="text-slate-500 dark:text-slate-400 mt-1">
+              Manage global corpus and user permissions
             </p>
-          ) : (
-            <div className="space-y-2">
-              <p className="text-xs text-slate-400 mb-2">
-                {refs.length} file{refs.length !== 1 ? "s" : ""} &middot;{" "}
-                {refs.reduce((sum, r) => sum + r.chunks, 0)} total chunks
-              </p>
-              <ul className="divide-y divide-slate-100 dark:divide-slate-700 text-sm">
-                {refs.map((r) => (
-                  <li
-                    key={r.filename}
-                    className="flex items-center justify-between py-2 group"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <svg className="w-4 h-4 text-purple-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                      </svg>
-                      <span className="text-slate-700 dark:text-slate-200 font-medium truncate">
-                        {r.filename}
-                      </span>
-                      <span className="text-slate-400 text-xs flex-shrink-0">
-                        {r.chunks} chunks
-                      </span>
-                    </div>
-                    <button
-                      onClick={() => setConfirmTarget(r.filename)}
-                      disabled={deleting === r.filename}
-                      title={`Delete ${r.filename}`}
-                      className="ml-3 flex-shrink-0 text-slate-300 hover:text-red-500 transition disabled:opacity-50"
+          </div>
+          <div className="flex items-center gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+            <button
+              onClick={() => setActiveTab("corpus")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                activeTab === "corpus"
+                  ? "bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
+              }`}
+            >
+              <Database className="w-4 h-4" />
+              Corpus
+            </button>
+            <button
+              onClick={() => setActiveTab("users")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                activeTab === "users"
+                  ? "bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              Users
+            </button>
+          </div>
+        </motion.div>
+
+        {/* Corpus Tab */}
+        <AnimatePresence mode="wait">
+          {activeTab === "corpus" && (
+            <motion.div
+              key="corpus"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-6"
+            >
+              {/* Upload Section */}
+              <motion.div variants={itemVariants} className="glass rounded-2xl p-6">
+                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-4 flex items-center gap-2">
+                  <Upload className="w-5 h-5 text-blue-600" />
+                  Upload to Global Corpus
+                </h2>
+                <UploadZone
+                  onFile={handleAdd}
+                  label="Drop reference PDFs here, or click to browse"
+                  multiple
+                />
+
+                {/* File Queue */}
+                <AnimatePresence>
+                  {files.length > 0 && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="mt-4 space-y-2"
                     >
-                      {deleting === r.filename ? (
-                        <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-                        </svg>
-                      ) : (
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* ─── USER MANAGEMENT ──────────────────────────────── */}
-      <section className="space-y-4">
-        <h2 className="text-lg font-semibold text-slate-700 dark:text-slate-200">
-          User Management
-        </h2>
-        <p className="text-slate-500 dark:text-slate-400 text-sm">
-          View registered users and promote them to admin role.
-        </p>
-
-        <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow overflow-hidden">
-          {usersLoading ? (
-            <div className="p-6 space-y-2">
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className="h-8 bg-slate-100 dark:bg-slate-700 rounded animate-pulse" />
-              ))}
-            </div>
-          ) : users.length === 0 ? (
-            <p className="p-6 text-sm text-slate-400 italic">No users found.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-700 text-slate-500 dark:text-slate-300 text-xs uppercase tracking-wide">
-                    <th className="text-left px-5 py-3">Name</th>
-                    <th className="text-left px-3 py-3">NSU ID</th>
-                    <th className="text-left px-3 py-3">Email</th>
-                    <th className="text-center px-3 py-3">Role</th>
-                    <th className="text-left px-3 py-3">Joined</th>
-                    <th className="px-3 py-3" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                  {users.map((u) => (
-                    <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-slate-750 transition-colors">
-                      <td className="px-5 py-3 font-medium text-slate-700 dark:text-slate-200">
-                        {u.full_name}
-                      </td>
-                      <td className="px-3 py-3 text-slate-600 dark:text-slate-300">
-                        {u.nsu_id}
-                      </td>
-                      <td className="px-3 py-3 text-slate-600 dark:text-slate-300 max-w-[200px] truncate">
-                        {u.email}
-                      </td>
-                      <td className="px-3 py-3 text-center">
-                        <span
-                          className={`text-xs font-semibold px-2 py-1 rounded ${
-                            u.role === "admin"
-                              ? "bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300"
-                              : "bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
-                          }`}
+                      <p className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-2">
+                        Files to upload ({files.length})
+                      </p>
+                      {files.map((file, index) => (
+                        <motion.div
+                          key={file.name}
+                          initial={{ opacity: 0, x: -20 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={{ opacity: 0, x: 20 }}
+                          className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700"
                         >
-                          {u.role}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-slate-400 text-xs">
-                        {u.created_at
-                          ? new Date(u.created_at).toLocaleDateString()
-                          : "\u2014"}
-                      </td>
-                      <td className="px-3 py-3 text-right">
-                        {u.role !== "admin" && (
+                          <div className="flex items-center gap-3">
+                            <FileText className="w-5 h-5 text-slate-400" />
+                            <span className="text-sm text-slate-700 dark:text-slate-300">{file.name}</span>
+                            <span className="text-xs text-slate-400">({(file.size / 1024).toFixed(1)} KB)</span>
+                          </div>
                           <button
-                            onClick={() => handlePromote(u.id)}
-                            disabled={promoting === u.id}
-                            className="text-purple-600 hover:text-purple-800 font-medium text-xs transition disabled:opacity-50"
+                            onClick={() => setFiles(prev => prev.filter((_, i) => i !== index))}
+                            className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-colors"
                           >
-                            {promoting === u.id ? "Promoting..." : "Promote to Admin"}
+                            <X className="w-4 h-4" />
                           </button>
+                        </motion.div>
+                      ))}
+                      <motion.button
+                        onClick={handleUploadAll}
+                        disabled={loading}
+                        className="mt-4 w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                        whileTap={{ scale: 0.98 }}
+                      >
+                        {loading ? (
+                          <motion.div
+                            className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
+                            animate={{ rotate: 360 }}
+                            transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                          />
+                        ) : (
+                          <>
+                            <Upload className="w-5 h-5" />
+                            Upload {files.length} file{files.length !== 1 ? "s" : ""}
+                          </>
                         )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </section>
+                      </motion.button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </motion.div>
 
-      {/* Confirm delete modal */}
-      <ConfirmModal
-        open={!!confirmTarget}
-        title="Delete Global Reference"
-        message={`Delete "${confirmTarget}" from the global corpus? All users will lose access.`}
-        onConfirm={() => confirmTarget && handleDelete(confirmTarget)}
-        onCancel={() => setConfirmTarget(null)}
-      />
+              {/* References List */}
+              <motion.div variants={itemVariants} className="glass rounded-2xl overflow-hidden">
+                <div className="p-6 border-b border-slate-200 dark:border-slate-700">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                      <Database className="w-5 h-5 text-purple-600" />
+                      Global Corpus
+                    </h2>
+                    <span className="text-sm text-slate-500 dark:text-slate-400">
+                      {refs.length} file{refs.length !== 1 ? "s" : ""} · {refs.reduce((sum, r) => sum + r.chunks, 0)} chunks
+                    </span>
+                  </div>
+                </div>
+
+                {refsLoading ? (
+                  <div className="p-6 space-y-3">
+                    {[...Array(3)].map((_, i) => (
+                      <div key={i} className="h-14 bg-slate-100 dark:bg-slate-800 rounded-xl shimmer" />
+                    ))}
+                  </div>
+                ) : refs.length === 0 ? (
+                  <div className="p-12 text-center">
+                    <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
+                      <Database className="w-8 h-8 text-slate-400" />
+                    </div>
+                    <p className="text-slate-500 dark:text-slate-400">No reference papers in the global corpus yet.</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-200 dark:divide-slate-700">
+                    {refs.map((ref, index) => (
+                      <motion.div
+                        key={ref.filename}
+                        initial={{ opacity: 0, x: -20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: index * 0.03 }}
+                        className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-900/20 flex items-center justify-center flex-shrink-0">
+                            <FileText className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">
+                              {ref.filename}
+                            </p>
+                            <p className="text-xs text-slate-500">{ref.chunks} chunks</p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => setConfirmTarget(ref.filename)}
+                          disabled={deleting === ref.filename}
+                          className="p-2 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-all disabled:opacity-50"
+                        >
+                          {deleting === ref.filename ? (
+                            <motion.div
+                              className="w-5 h-5 border-2 border-red-500/30 border-t-red-500 rounded-full"
+                              animate={{ rotate: 360 }}
+                              transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                            />
+                          ) : (
+                            <Trash2 className="w-5 h-5" />
+                          )}
+                        </button>
+                      </motion.div>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+            </motion.div>
+          )}
+
+          {/* Users Tab */}
+          {activeTab === "users" && (
+            <motion.div
+              key="users"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-6"
+            >
+              {/* Search */}
+              <motion.div variants={itemVariants} className="glass rounded-2xl p-4">
+                <div className="relative">
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Search users by name, NSU ID, or email..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                  />
+                </div>
+              </motion.div>
+
+              {/* Users List */}
+              <motion.div variants={itemVariants} className="glass rounded-2xl overflow-hidden">
+                <div className="p-6 border-b border-slate-200 dark:border-slate-700">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                      <Users className="w-5 h-5 text-blue-600" />
+                      User Management
+                    </h2>
+                    <span className="text-sm text-slate-500 dark:text-slate-400">
+                      {filteredUsers.length} user{filteredUsers.length !== 1 ? "s" : ""}
+                    </span>
+                  </div>
+                </div>
+
+                {usersLoading ? (
+                  <div className="p-6 space-y-3">
+                    {[...Array(4)].map((_, i) => (
+                      <div key={i} className="h-16 bg-slate-100 dark:bg-slate-800 rounded-xl shimmer" />
+                    ))}
+                  </div>
+                ) : filteredUsers.length === 0 ? (
+                  <div className="p-12 text-center">
+                    <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
+                      <Users className="w-8 h-8 text-slate-400" />
+                    </div>
+                    <p className="text-slate-500 dark:text-slate-400">
+                      {searchQuery ? "No users match your search." : "No users found."}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-200 dark:divide-slate-700">
+                    {filteredUsers.map((user, index) => (
+                      <motion.div
+                        key={user.id}
+                        initial={{ opacity: 0, x: -20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: index * 0.03 }}
+                        className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                      >
+                        <div className="flex items-center gap-4 min-w-0">
+                          <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-lg font-bold flex-shrink-0 ${
+                            user.role === "admin" 
+                              ? "bg-gradient-to-br from-purple-500 to-purple-600 text-white" 
+                              : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                          }`}>
+                            {user.full_name.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="font-semibold text-slate-800 dark:text-slate-100">
+                                {user.full_name}
+                              </p>
+                              {user.role === "admin" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400 text-xs font-medium">
+                                  <Crown className="w-3 h-3" />
+                                  Admin
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-sm text-slate-500 dark:text-slate-400">
+                              {user.nsu_id} · {user.email}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <span className="text-sm text-slate-400 hidden sm:block">
+                            Joined {formatDate(user.created_at)}
+                          </span>
+                          {user.role !== "admin" && (
+                            <motion.button
+                              onClick={() => handlePromote(user.id)}
+                              disabled={promoting === user.id}
+                              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/30 font-medium text-sm transition-colors disabled:opacity-50"
+                              whileHover={{ scale: 1.02 }}
+                              whileTap={{ scale: 0.98 }}
+                            >
+                              {promoting === user.id ? (
+                                <motion.div
+                                  className="w-4 h-4 border-2 border-purple-500/30 border-t-purple-500 rounded-full"
+                                  animate={{ rotate: 360 }}
+                                  transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                                />
+                              ) : (
+                                <>
+                                  <Crown className="w-4 h-4" />
+                                  Promote
+                                </>
+                              )}
+                            </motion.button>
+                          )}
+                        </div>
+                      </motion.div>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Confirm Modal */}
+        <ConfirmModal
+          open={!!confirmTarget}
+          title="Delete Reference"
+          message={`Are you sure you want to delete "${confirmTarget}"? This action cannot be undone.`}
+          onConfirm={() => confirmTarget && handleDelete(confirmTarget)}
+          onCancel={() => setConfirmTarget(null)}
+        />
+      </motion.div>
     </div>
   );
 }

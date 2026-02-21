@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
+import { FolderOpen, FileText, Trash2, X, Upload, Database } from "lucide-react";
 import api from "../api/client";
 import UploadZone from "../components/upload/UploadZone";
 import ConfirmModal from "../components/ui/ConfirmModal";
@@ -10,6 +12,28 @@ interface RefFile {
   chunks: number;
 }
 
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.05,
+      delayChildren: 0.1,
+    },
+  },
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.4,
+    },
+  },
+};
+
 export default function MyReferences() {
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
@@ -19,7 +43,6 @@ export default function MyReferences() {
   const [confirmTarget, setConfirmTarget] = useState<string | null>(null);
 
   /* ── Fetch existing references ─────────────────────────────── */
-
   const fetchRefs = useCallback(async () => {
     setRefsLoading(true);
     try {
@@ -37,7 +60,6 @@ export default function MyReferences() {
   }, [fetchRefs]);
 
   /* ── Add files (with duplicate guard) ──────────────────────── */
-
   const existingNames = new Set(refs.map((r) => r.filename));
   const queuedNames = new Set(files.map((f) => f.name));
 
@@ -52,7 +74,6 @@ export default function MyReferences() {
   };
 
   /* ── Upload all queued files ───────────────────────────────── */
-
   const handleUploadAll = async () => {
     if (files.length === 0) return;
     setLoading(true);
@@ -78,7 +99,6 @@ export default function MyReferences() {
   };
 
   /* ── Delete a reference ────────────────────────────────────── */
-
   const handleDelete = async (filename: string) => {
     setConfirmTarget(null);
     setDeleting(filename);
@@ -93,142 +113,241 @@ export default function MyReferences() {
     }
   };
 
-  /* ── Render ────────────────────────────────────────────────── */
+  const formatFileSize = (bytes: number) => {
+    if (bytes === 0) return "0 B";
+    const k = 1024;
+    const sizes = ["B", "KB", "MB"];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
+  };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
-      <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
-        My References
-      </h1>
-      <p className="text-slate-500 dark:text-slate-400 text-sm">
-        Upload your own reference PDFs to build a private dataset. These are
-        only visible to you and can be used during plagiarism checks by toggling
-        &ldquo;My Private Dataset&rdquo;.
-      </p>
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <motion.div
+        variants={containerVariants}
+        initial="hidden"
+        animate="visible"
+        className="space-y-6"
+      >
+        {/* Header */}
+        <motion.div variants={itemVariants}>
+          <div className="flex items-center gap-3 mb-2">
+            <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center">
+              <FolderOpen className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100">
+              My References
+            </h1>
+          </div>
+          <p className="text-slate-500 dark:text-slate-400 max-w-2xl">
+            Upload your own reference PDFs to build a private dataset. These are
+            only visible to you and can be used during plagiarism checks by toggling
+            "My Private Dataset".
+          </p>
+        </motion.div>
 
-      {/* Upload section */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow p-6 space-y-4">
-        <UploadZone
-          onFile={handleAdd}
-          label="Drop your reference PDFs here, or click to browse (multiple allowed)"
-          multiple
-        />
+        {/* Stats */}
+        <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          <div className="glass rounded-2xl p-4">
+            <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{refs.length}</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Total Files</p>
+          </div>
+          <div className="glass rounded-2xl p-4">
+            <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+              {refs.reduce((sum, r) => sum + r.chunks, 0)}
+            </p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Total Chunks</p>
+          </div>
+          <div className="glass rounded-2xl p-4 col-span-2 sm:col-span-1">
+            <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+              {files.length > 0 ? files.length : "Ready"}
+            </p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              {files.length > 0 ? "Files Queued" : "To Upload"}
+            </p>
+          </div>
+        </motion.div>
 
-        {files.length > 0 && (
-          <ul className="text-sm text-slate-600 dark:text-slate-300 space-y-1">
-            {files.map((f, i) => (
-              <li key={i} className="flex items-center gap-2">
-                <span className="text-blue-500">&#x2022;</span>
-                {f.name}{" "}
-                <span className="text-slate-400">
-                  ({(f.size / 1024).toFixed(1)} KB)
-                </span>
-                <button
-                  onClick={() =>
-                    setFiles((prev) => prev.filter((_, idx) => idx !== i))
-                  }
-                  className="text-red-400 hover:text-red-600 text-xs ml-auto"
+        {/* Upload Section */}
+        <motion.div variants={itemVariants} className="glass rounded-2xl p-6 sm:p-8 pb-28 sm:pb-8">
+          <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-4 flex items-center gap-2">
+            <Upload className="w-5 h-5 text-blue-600" />
+            Upload References
+          </h2>
+          <UploadZone
+            onFile={handleAdd}
+            label="Drop your reference PDFs here, or click to browse"
+            multiple
+          />
+
+          {/* File Queue */}
+          <AnimatePresence>
+            {files.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                className="mt-6 space-y-3"
+              >
+                <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
+                  Files to upload ({files.length})
+                </p>
+                <div className="space-y-2">
+                  {files.map((file, index) => (
+                    <motion.div
+                      key={file.name}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 20 }}
+                      transition={{ delay: index * 0.05 }}
+                      className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 group"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center flex-shrink-0">
+                          <FileText className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">
+                            {file.name}
+                          </p>
+                          <p className="text-xs text-slate-500">{formatFileSize(file.size)}</p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setFiles((prev) => prev.filter((_, i) => i !== index))}
+                        className="p-2 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-all"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </motion.div>
+                  ))}
+                </div>
+
+                <motion.button
+                  onClick={handleUploadAll}
+                  disabled={loading}
+                  className="mt-4 hidden sm:flex w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.99 }}
                 >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
+                  {loading ? (
+                    <>
+                      <motion.div
+                        className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                      />
+                      Uploading...
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-5 h-5" />
+                      Upload {files.length} file{files.length !== 1 ? "s" : ""}
+                    </>
+                  )}
+                </motion.button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
+
+        {/* Sticky mobile upload action */}
+        {files.length > 0 && (
+          <motion.div className="sm:hidden fixed bottom-4 left-4 right-4 z-30" initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
+            <motion.button
+              onClick={handleUploadAll}
+              disabled={loading}
+              className="w-full py-4 px-6 rounded-xl bg-blue-600 text-white font-semibold shadow-xl disabled:opacity-50"
+              whileTap={{ scale: 0.98 }}
+            >
+              {loading ? "Uploading..." : `Upload ${files.length} file${files.length !== 1 ? "s" : ""}`}
+            </motion.button>
+          </motion.div>
         )}
 
-        <button
-          onClick={handleUploadAll}
-          disabled={files.length === 0 || loading}
-          className="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2 rounded-lg transition disabled:opacity-50"
-        >
-          {loading
-            ? "Ingesting..."
-            : `Upload ${files.length} file${files.length !== 1 ? "s" : ""} to My Private Dataset`}
-        </button>
-      </div>
-
-      {/* Existing references */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow p-6">
-        <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-3">
-          My Uploaded References
-        </h2>
-
-        {refsLoading ? (
-          <div className="space-y-2">
-            {[...Array(3)].map((_, i) => (
-              <div key={i} className="h-8 bg-slate-100 dark:bg-slate-700 rounded animate-pulse" />
-            ))}
+        {/* Existing References */}
+        <motion.div variants={itemVariants} className="glass rounded-2xl overflow-hidden">
+          <div className="p-6 border-b border-slate-200 dark:border-slate-700">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <Database className="w-5 h-5 text-emerald-600" />
+                My Private Dataset
+              </h2>
+              <span className="text-sm text-slate-500 dark:text-slate-400">
+                {refs.length} file{refs.length !== 1 ? "s" : ""} · {refs.reduce((sum, r) => sum + r.chunks, 0)} chunks
+              </span>
+            </div>
           </div>
-        ) : refs.length === 0 ? (
-          <p className="text-sm text-slate-400 italic">
-            You haven&apos;t uploaded any reference papers yet.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            <p className="text-xs text-slate-400 mb-2">
-              {refs.length} file{refs.length !== 1 ? "s" : ""} &middot;{" "}
-              {refs.reduce((sum, r) => sum + r.chunks, 0)} total chunks in your
-              private dataset
-            </p>
-            <ul className="divide-y divide-slate-100 dark:divide-slate-700 text-sm">
-              {refs.map((r) => (
-                <li
-                  key={r.filename}
-                  className="flex items-center justify-between py-2 group"
+
+          {refsLoading ? (
+            <div className="p-6 space-y-3">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="h-16 bg-slate-100 dark:bg-slate-800 rounded-xl shimmer" />
+              ))}
+            </div>
+          ) : refs.length === 0 ? (
+            <div className="p-12 text-center">
+              <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
+                <FolderOpen className="w-8 h-8 text-slate-400" />
+              </div>
+              <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-2">
+                No references yet
+              </h3>
+              <p className="text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                Upload reference papers to build your private dataset for plagiarism checks.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200 dark:divide-slate-700">
+              {refs.map((ref, index) => (
+                <motion.div
+                  key={ref.filename}
+                  initial={{ opacity: 0, x: -20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: index * 0.03 }}
+                  className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <svg
-                      className="w-4 h-4 text-blue-400 flex-shrink-0"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                      />
-                    </svg>
-                    <span className="text-slate-700 dark:text-slate-200 font-medium truncate">
-                      {r.filename}
-                    </span>
-                    <span className="text-slate-400 text-xs flex-shrink-0">
-                      {r.chunks} chunks
-                    </span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center flex-shrink-0">
+                      <FileText className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">
+                        {ref.filename}
+                      </p>
+                      <p className="text-xs text-slate-500">{ref.chunks} chunks</p>
+                    </div>
                   </div>
                   <button
-                    onClick={() => setConfirmTarget(r.filename)}
-                    disabled={deleting === r.filename}
-                    title={`Delete ${r.filename}`}
-                    className="ml-3 flex-shrink-0 text-slate-300 hover:text-red-500 transition disabled:opacity-50"
+                    onClick={() => setConfirmTarget(ref.filename)}
+                    disabled={deleting === ref.filename}
+                    className="p-2 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-all disabled:opacity-50"
                   >
-                    {deleting === r.filename ? (
-                      <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-                      </svg>
+                    {deleting === ref.filename ? (
+                      <motion.div
+                        className="w-5 h-5 border-2 border-red-500/30 border-t-red-500 rounded-full"
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                      />
                     ) : (
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
+                      <Trash2 className="w-5 h-5" />
                     )}
                   </button>
-                </li>
+                </motion.div>
               ))}
-            </ul>
-          </div>
-        )}
-      </div>
+            </div>
+          )}
+        </motion.div>
 
-      {/* Confirm delete modal */}
-      <ConfirmModal
-        open={!!confirmTarget}
-        title="Delete Reference"
-        message={`Delete "${confirmTarget}" from your private dataset? This cannot be undone.`}
-        onConfirm={() => confirmTarget && handleDelete(confirmTarget)}
-        onCancel={() => setConfirmTarget(null)}
-      />
+        {/* Confirm Modal */}
+        <ConfirmModal
+          open={!!confirmTarget}
+          title="Delete Reference"
+          message={`Are you sure you want to delete "${confirmTarget}"? This action cannot be undone.`}
+          onConfirm={() => confirmTarget && handleDelete(confirmTarget)}
+          onCancel={() => setConfirmTarget(null)}
+        />
+      </motion.div>
     </div>
   );
 }

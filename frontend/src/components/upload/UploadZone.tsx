@@ -1,4 +1,6 @@
 import { useCallback, useState, type DragEvent } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Upload, File, X, CheckCircle2 } from "lucide-react";
 
 interface Props {
   /** Called once per file. Works for both single and multi-file modes. */
@@ -12,18 +14,28 @@ interface Props {
 export default function UploadZone({
   onFile,
   accept = ".pdf",
-  label = "Drag & drop a PDF here, or click to browse",
+  label = "Drop your PDFs here, or click to browse",
   multiple = false,
 }: Props) {
   const [dragActive, setDragActive] = useState(false);
+  const [recentFiles, setRecentFiles] = useState<{ name: string; size: number; status: "success" | "error" }[]>([]);
 
   const handleFiles = useCallback(
     (fileList: FileList | null) => {
       if (!fileList) return;
       const count = multiple ? fileList.length : 1;
+      const newFiles: { name: string; size: number; status: "success" | "error" }[] = [];
+      
       for (let i = 0; i < count; i++) {
         const f = fileList[i];
-        if (f) onFile(f);
+        if (f) {
+          onFile(f);
+          newFiles.push({ name: f.name, size: f.size, status: "success" });
+        }
+      }
+      
+      if (newFiles.length > 0) {
+        setRecentFiles(prev => [...newFiles, ...prev].slice(0, 5));
       }
     },
     [onFile, multiple]
@@ -38,48 +50,150 @@ export default function UploadZone({
     [handleFiles]
   );
 
+  const removeRecentFile = (index: number) => {
+    setRecentFiles(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const formatFileSize = (bytes: number) => {
+    if (bytes === 0) return "0 B";
+    const k = 1024;
+    const sizes = ["B", "KB", "MB", "GB"];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
+  };
+
   return (
-    <label
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragActive(true);
-      }}
-      onDragLeave={() => setDragActive(false)}
-      onDrop={handleDrop}
-      className={`
-        flex flex-col items-center justify-center w-full h-36 sm:h-40 rounded-xl border-2 border-dashed cursor-pointer transition
-        ${
-          dragActive
-            ? "border-blue-500 bg-blue-50 dark:bg-blue-900/20"
-            : "border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700/50 hover:border-blue-400 dark:hover:border-blue-500"
-        }
-      `}
-    >
-      <svg
-        className="w-8 h-8 text-slate-400 dark:text-slate-500 mb-2"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-        />
-      </svg>
-      <span className="text-sm text-slate-500 dark:text-slate-400 text-center px-4">{label}</span>
-      <input
-        type="file"
-        accept={accept}
-        multiple={multiple}
-        className="hidden"
-        onChange={(e) => {
-          handleFiles(e.target.files);
-          // Reset so the same file(s) can be selected again if removed
-          e.target.value = "";
+    <div className="space-y-4">
+      {/* Upload Zone */}
+      <motion.label
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragActive(true);
         }}
-      />
-    </label>
+        onDragLeave={() => setDragActive(false)}
+        onDrop={handleDrop}
+        className="relative flex flex-col items-center justify-center w-full min-h-[180px] rounded-2xl border-2 border-dashed cursor-pointer overflow-hidden group"
+        animate={{
+          borderColor: dragActive ? "rgba(59, 130, 246, 0.8)" : "rgba(148, 163, 184, 0.3)",
+          backgroundColor: dragActive ? "rgba(59, 130, 246, 0.05)" : "rgba(255, 255, 255, 0)",
+          scale: dragActive ? 1.02 : 1,
+        }}
+        transition={{ duration: 0.2 }}
+        whileHover={{ borderColor: "rgba(59, 130, 246, 0.5)" }}
+      >
+        {/* Animated Border */}
+        <motion.div
+          className="absolute inset-0 rounded-2xl"
+          animate={{
+            background: dragActive
+              ? "linear-gradient(90deg, rgba(59,130,246,0.1) 0%, rgba(59,130,246,0.2) 50%, rgba(59,130,246,0.1) 100%)"
+              : "linear-gradient(90deg, rgba(148,163,184,0.05) 0%, rgba(148,163,184,0.1) 50%, rgba(148,163,184,0.05) 100%)",
+          }}
+          style={{ backgroundSize: "200% 100%" }}
+          transition={{ duration: 0.3 }}
+        />
+
+        {/* Content */}
+        <div className="relative z-10 flex flex-col items-center p-8">
+          <motion.div
+            className="w-16 h-16 rounded-2xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center mb-4"
+            animate={{
+              y: dragActive ? -5 : 0,
+              scale: dragActive ? 1.1 : 1,
+            }}
+            transition={{ type: "spring", stiffness: 400, damping: 20 }}
+          >
+            <Upload 
+              className={`w-8 h-8 transition-colors duration-200 ${
+                dragActive ? "text-blue-600 dark:text-blue-400" : "text-slate-400 dark:text-slate-500"
+              }`} 
+            />
+          </motion.div>
+
+          <motion.p 
+            className="text-slate-600 dark:text-slate-300 font-medium text-center mb-1"
+            animate={{ y: dragActive ? -2 : 0 }}
+          >
+            {dragActive ? "Drop files here" : label}
+          </motion.p>
+          
+          <p className="text-sm text-slate-400 dark:text-slate-500 text-center">
+            Supports PDF files up to 50MB
+          </p>
+
+          {/* File Type Icons */}
+          <div className="flex items-center gap-2 mt-4">
+            <motion.div 
+              className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-400"
+              whileHover={{ scale: 1.05, backgroundColor: "rgba(59, 130, 246, 0.1)" }}
+            >
+              PDF
+            </motion.div>
+          </div>
+        </div>
+
+        {/* Hidden Input */}
+        <input
+          type="file"
+          accept={accept}
+          multiple={multiple}
+          className="hidden"
+          onChange={(e) => {
+            handleFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      </motion.label>
+
+      {/* Recent Files */}
+      <AnimatePresence mode="popLayout">
+        {recentFiles.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="space-y-2"
+          >
+            <p className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-2">
+              Recently added
+            </p>
+            {recentFiles.map((file, index) => (
+              <motion.div
+                key={`${file.name}-${index}`}
+                layout
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 20 }}
+                transition={{ delay: index * 0.05 }}
+                className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 group"
+              >
+                <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center flex-shrink-0">
+                  <File className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">
+                    {file.name}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {formatFileSize(file.size)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                  <motion.button
+                    onClick={() => removeRecentFile(index)}
+                    className="p-1.5 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
+                    whileHover={{ scale: 1.1 }}
+                    whileTap={{ scale: 0.9 }}
+                  >
+                    <X className="w-4 h-4 text-red-500" />
+                  </motion.button>
+                </div>
+              </motion.div>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }

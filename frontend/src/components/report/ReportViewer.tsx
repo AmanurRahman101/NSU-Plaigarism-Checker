@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { AlertTriangle, CheckCircle2, Info, FileText } from "lucide-react";
 import type { PlagiarismReport, SentenceMatch } from "../../types";
 import SummaryBanner from "./SummaryBanner";
 import DocumentPane from "./DocumentPane";
@@ -8,49 +10,130 @@ interface Props {
   report: PlagiarismReport;
 }
 
+const legendItems = [
+  { color: "bg-red-500", bg: "bg-red-50 dark:bg-red-900/20", label: "Direct Copy", range: "90%+", icon: AlertTriangle },
+  { color: "bg-orange-500", bg: "bg-orange-50 dark:bg-orange-900/20", label: "High", range: "70-89%", icon: AlertTriangle },
+  { color: "bg-amber-500", bg: "bg-amber-50 dark:bg-amber-900/20", label: "Moderate", range: "50-69%", icon: Info },
+  { color: "bg-blue-500", bg: "bg-blue-50 dark:bg-blue-900/20", label: "Low", range: "30-49%", icon: Info },
+];
+
 export default function ReportViewer({ report }: Props) {
   const [activeMatch, setActiveMatch] = useState<SentenceMatch | null>(null);
 
   return (
-    <div className="space-y-4">
+    <motion.div 
+      className="space-y-6"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.4 }}
+    >
       <SummaryBanner report={report} />
 
       {/* Legend */}
-      <div className="flex flex-wrap gap-3 sm:gap-4 text-xs px-1 text-slate-600 dark:text-slate-300">
-        <span className="flex items-center gap-1">
-          <span className="inline-block w-3 h-3 rounded bg-red-400" /> Direct
-          Copy (90%+)
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block w-3 h-3 rounded bg-orange-400" /> High
-          (70-89%)
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block w-3 h-3 rounded bg-yellow-400" />{" "}
-          Moderate (50-69%)
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block w-3 h-3 rounded bg-blue-400" /> Low
-          (30-49%)
-        </span>
-      </div>
+      <motion.div 
+        className="flex flex-wrap gap-2 sm:gap-3"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.2 }}
+      >
+        {legendItems.map((item, index) => {
+          return (
+            <motion.div
+              key={item.label}
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl ${item.bg} border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors cursor-help`}
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.2 + index * 0.05 }}
+              whileHover={{ scale: 1.02 }}
+            >
+              <div className={`w-3 h-3 rounded-full ${item.color}`} />
+              <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                {item.label}
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {item.range}
+              </span>
+            </motion.div>
+          );
+        })}
+      </motion.div>
 
       {/* Split pane */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 min-h-[400px] lg:min-h-[500px]">
-        {/* Document pane – 3/5 width on desktop */}
-        <div className="lg:col-span-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow overflow-hidden">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 lg:gap-6 min-h-[400px] lg:min-h-[600px]">
+        {/* Document pane */}
+        <motion.div 
+          className="lg:col-span-3 glass rounded-2xl overflow-hidden shadow-lg"
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ delay: 0.3, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 flex items-center gap-2">
+            <FileText className="w-4 h-4 text-slate-500" />
+            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              Document Analysis
+            </span>
+            <span className="ml-auto text-xs text-slate-500">
+              {report.total_pages} pages · {report.total_sentences} sentences
+            </span>
+          </div>
           <DocumentPane
             report={report}
             activeMatch={activeMatch}
             onSelectMatch={setActiveMatch}
           />
-        </div>
+        </motion.div>
 
-        {/* Source pane – 2/5 width on desktop, full width on mobile */}
-        <div className="lg:col-span-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow overflow-hidden lg:sticky lg:top-4 lg:self-start lg:max-h-[80vh]">
-          <SourcePane match={activeMatch} />
-        </div>
+        {/* Source pane */}
+        <motion.div 
+          className="lg:col-span-2 glass rounded-2xl overflow-hidden shadow-lg lg:sticky lg:top-24 lg:self-start lg:max-h-[calc(100vh-8rem)]"
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ delay: 0.4, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <AnimatePresence mode="wait">
+            {activeMatch ? (
+              <motion.div
+                key="source"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="h-full"
+              >
+                <SourcePane match={activeMatch} />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="empty"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="h-full flex flex-col items-center justify-center p-8 text-center"
+              >
+                <motion.div
+                  className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4"
+                  animate={{ 
+                    scale: [1, 1.05, 1],
+                    rotate: [0, 5, -5, 0]
+                  }}
+                  transition={{ 
+                    duration: 4,
+                    repeat: Infinity,
+                    ease: "easeInOut"
+                  }}
+                >
+                  <CheckCircle2 className="w-8 h-8 text-slate-400" />
+                </motion.div>
+                <p className="text-slate-600 dark:text-slate-400 font-medium mb-1">
+                  Select a highlighted sentence
+                </p>
+                <p className="text-sm text-slate-500 dark:text-slate-500">
+                  Click any highlighted text in the document to view its source and AI analysis
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
       </div>
-    </div>
+    </motion.div>
   );
 }
