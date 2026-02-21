@@ -7,11 +7,13 @@ import {
   History, 
   Settings, 
   ArrowUpRight, 
-  TrendingUp,
   Clock,
   FileText,
   AlertCircle,
-  CheckCircle2
+  CheckCircle2,
+  Sparkles,
+  TrendingUp,
+  AlertTriangle
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import api from "../api/client";
@@ -22,8 +24,8 @@ const containerVariants = {
   visible: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.08,
-      delayChildren: 0.1,
+      staggerChildren: 0.06,
+      delayChildren: 0.05,
     },
   },
 };
@@ -72,7 +74,7 @@ export default function Dashboard() {
       description: "Upload a PDF and compare it against the reference corpus",
       icon: FileSearch,
       to: "/check",
-      color: "from-blue-500 to-blue-600",
+      color: "from-blue-500 to-indigo-600",
       bgColor: "bg-blue-50 dark:bg-blue-900/20",
       iconColor: "text-blue-600 dark:text-blue-400",
       size: "large",
@@ -82,7 +84,7 @@ export default function Dashboard() {
       description: "Manage your private reference dataset",
       icon: FolderOpen,
       to: "/my-references",
-      color: "from-emerald-500 to-emerald-600",
+      color: "from-emerald-500 to-teal-600",
       bgColor: "bg-emerald-50 dark:bg-emerald-900/20",
       iconColor: "text-emerald-600 dark:text-emerald-400",
       size: "normal",
@@ -92,7 +94,7 @@ export default function Dashboard() {
       description: "Review past plagiarism reports",
       icon: History,
       to: "/history",
-      color: "from-amber-500 to-amber-600",
+      color: "from-amber-500 to-orange-600",
       bgColor: "bg-amber-50 dark:bg-amber-900/20",
       iconColor: "text-amber-600 dark:text-amber-400",
       size: "normal",
@@ -102,85 +104,55 @@ export default function Dashboard() {
       description: "Manage global corpus and users",
       icon: Settings,
       to: "/admin",
-      color: "from-purple-500 to-purple-600",
+      color: "from-purple-500 to-violet-600",
       bgColor: "bg-purple-50 dark:bg-purple-900/20",
       iconColor: "text-purple-600 dark:text-purple-400",
       size: "normal" as const,
     }] : []),
   ];
 
-  const statThemes: Record<string, { bg: string; text: string }> = {
-    blue: { bg: "bg-blue-50 dark:bg-blue-900/20", text: "text-blue-600 dark:text-blue-400" },
-    purple: { bg: "bg-purple-50 dark:bg-purple-900/20", text: "text-purple-600 dark:text-purple-400" },
-    amber: { bg: "bg-amber-50 dark:bg-amber-900/20", text: "text-amber-600 dark:text-amber-400" },
-    emerald: { bg: "bg-emerald-50 dark:bg-emerald-900/20", text: "text-emerald-600 dark:text-emerald-400" },
-  };
+  // Calculate stats
+  const totalChecks = recentChecks.length;
+  const thisMonthChecks = recentChecks.filter(c => new Date(c.created_at).getMonth() === new Date().getMonth()).length;
+  const cleanDocs = recentChecks.filter(c => c.overall_plagiarism_percent === 0).length;
+  const flaggedDocs = recentChecks.filter(c => c.overall_plagiarism_percent > 0).length;
+  const avgScore = totalChecks > 0 
+    ? Math.round(recentChecks.reduce((a, b) => a + b.overall_plagiarism_percent, 0) / totalChecks) 
+    : 0;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
       <motion.div
         variants={containerVariants}
         initial="hidden"
         animate="visible"
-        className="space-y-8"
+        className="space-y-6"
       >
-        {/* Welcome Section */}
-        <motion.div variants={itemVariants} className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 to-slate-800 dark:from-black dark:to-zinc-900 p-8 sm:p-10 text-white shadow-xl">
-          <div className="absolute inset-0 opacity-30">
-            <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500/20 rounded-full blur-3xl" />
-            <div className="absolute bottom-0 left-0 w-64 h-64 bg-purple-500/20 rounded-full blur-3xl" />
-          </div>
-          <div className="relative z-10">
-            <motion.div 
-              className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-sm text-sm font-medium mb-4"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.3 }}
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              {isAdmin ? "Administrator" : "Student"} Account
-            </motion.div>
-            <h1 className="text-3xl sm:text-4xl font-bold mb-2">
+        {/* Compact Welcome Header */}
+        <motion.div variants={itemVariants} className="flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <motion.div 
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/30 text-xs font-medium text-blue-700 dark:text-blue-300"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: 0.2 }}
+              >
+                <Sparkles className="w-3 h-3" />
+                {isAdmin ? "Admin" : "Student"}
+              </motion.div>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 dark:text-zinc-100">
               Welcome back, {fullName?.split(" ")[0]}
             </h1>
-            <p className="text-slate-300 text-lg max-w-xl">
-              Ready to ensure your academic work meets the highest integrity standards?
+            <p className="text-slate-500 dark:text-zinc-400 text-sm mt-0.5">
+              Ready to ensure your academic work meets integrity standards?
             </p>
           </div>
         </motion.div>
 
-        {/* Quick Stats */}
-        <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {[
-            { label: "Total Checks", value: recentChecks.length, icon: FileText, color: "blue" },
-            { label: "This Month", value: recentChecks.filter(c => new Date(c.created_at).getMonth() === new Date().getMonth()).length, icon: Clock, color: "purple" },
-            { label: "Avg Score", value: recentChecks.length > 0 ? Math.round(recentChecks.reduce((a, b) => a + b.overall_plagiarism_percent, 0) / recentChecks.length) + "%" : "N/A", icon: TrendingUp, color: "amber" },
-            { label: "Clean Docs", value: recentChecks.filter(c => c.overall_plagiarism_percent === 0).length, icon: CheckCircle2, color: "emerald" },
-          ].map((stat, index) => {
-            const Icon = stat.icon;
-            const theme = statThemes[stat.color];
-            return (
-              <motion.div
-                key={stat.label}
-                className="glass rounded-2xl p-4 sm:p-5"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 + index * 0.1 }}
-                whileHover={{ y: -2, transition: { duration: 0.2 } }}
-              >
-                <div className={`w-10 h-10 rounded-xl ${theme.bg} flex items-center justify-center mb-3`}>
-                  <Icon className={`w-5 h-5 ${theme.text}`} />
-                </div>
-                <p className="text-2xl font-bold text-slate-800 dark:text-zinc-100">{stat.value}</p>
-                <p className="text-sm text-slate-500 dark:text-zinc-400">{stat.label}</p>
-              </motion.div>
-            );
-          })}
-        </motion.div>
-
-        {/* Bento Grid */}
+        {/* Quick Actions - Bento Grid (Prominent) */}
         <motion.div variants={itemVariants}>
-          <h2 className="text-xl font-bold text-slate-800 dark:text-zinc-100 mb-4">Quick Actions</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {cards.map((card, index) => {
               const Icon = card.icon;
@@ -191,33 +163,34 @@ export default function Dashboard() {
                   className={`${isLarge ? "sm:col-span-2 lg:row-span-2" : ""}`}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.3 + index * 0.1 }}
+                  transition={{ delay: 0.1 + index * 0.08 }}
                 >
                   <Link to={card.to}>
                     <motion.div
-                      className={`group relative h-full glass rounded-2xl p-6 overflow-hidden ${isLarge ? "min-h-[200px] lg:min-h-[280px]" : ""}`}
+                      className={`group relative h-full glass rounded-2xl overflow-hidden ${isLarge ? "min-h-[180px] lg:min-h-[260px] p-6" : "p-5"}`}
                       whileHover={{ y: -4, transition: { duration: 0.2 } }}
                       whileTap={{ scale: 0.98 }}
                     >
-                      {/* Background Gradient */}
-                      <div className={`absolute inset-0 bg-gradient-to-br ${card.color} opacity-0 group-hover:opacity-5 transition-opacity duration-300`} />
+                      {/* Animated Background Gradient */}
+                      <div className={`absolute inset-0 bg-gradient-to-br ${card.color} opacity-0 group-hover:opacity-10 transition-opacity duration-500`} />
+                      <div className={`absolute -bottom-10 -right-10 w-32 h-32 bg-gradient-to-br ${card.color} opacity-0 group-hover:opacity-20 blur-2xl transition-opacity duration-500`} />
                       
                       {/* Icon */}
-                      <div className={`w-12 h-12 rounded-xl ${card.bgColor} flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300`}>
-                        <Icon className={`w-6 h-6 ${card.iconColor}`} />
+                      <div className={`${isLarge ? "w-14 h-14" : "w-11 h-11"} rounded-xl ${card.bgColor} flex items-center justify-center mb-3 group-hover:scale-110 transition-transform duration-300`}>
+                        <Icon className={`${isLarge ? "w-7 h-7" : "w-5 h-5"} ${card.iconColor}`} />
                       </div>
 
                       {/* Content */}
-                      <h3 className="text-lg font-bold text-slate-800 dark:text-zinc-100 mb-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                      <h3 className={`font-bold text-slate-800 dark:text-zinc-100 mb-1.5 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors ${isLarge ? "text-xl" : "text-base"}`}>
                         {card.title}
                       </h3>
-                      <p className="text-slate-500 dark:text-zinc-400 text-sm leading-relaxed">
+                      <p className={`text-slate-500 dark:text-zinc-400 leading-relaxed ${isLarge ? "text-sm" : "text-xs"}`}>
                         {card.description}
                       </p>
 
                       {/* Arrow */}
-                      <div className="absolute bottom-6 right-6 w-10 h-10 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-x-2 group-hover:translate-x-0">
-                        <ArrowUpRight className="w-5 h-5 text-slate-600 dark:text-zinc-400" />
+                      <div className={`absolute rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-x-2 group-hover:translate-x-0 ${isLarge ? "bottom-6 right-6 w-11 h-11" : "bottom-4 right-4 w-9 h-9"}`}>
+                        <ArrowUpRight className={`text-slate-600 dark:text-zinc-400 ${isLarge ? "w-5 h-5" : "w-4 h-4"}`} />
                       </div>
                     </motion.div>
                   </Link>
@@ -227,11 +200,82 @@ export default function Dashboard() {
           </div>
         </motion.div>
 
+        {/* Compact Stats Bar */}
+        <motion.div 
+          variants={itemVariants}
+          className="glass rounded-xl px-3 sm:px-4 py-3"
+        >
+          <div className="flex items-center justify-between gap-2 sm:gap-4">
+            {/* Total Checks */}
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center flex-shrink-0">
+                <FileText className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600 dark:text-blue-400" />
+              </div>
+              <div>
+                <p className="text-base sm:text-lg font-bold text-slate-800 dark:text-zinc-100 leading-none">{totalChecks}</p>
+                <p className="text-[10px] sm:text-xs text-slate-500 dark:text-zinc-400">Total</p>
+              </div>
+            </div>
+            
+            <div className="hidden sm:block w-px h-8 bg-slate-200 dark:bg-white/10" />
+            
+            {/* This Month */}
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-purple-50 dark:bg-purple-900/20 flex items-center justify-center flex-shrink-0">
+                <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-purple-600 dark:text-purple-400" />
+              </div>
+              <div>
+                <p className="text-base sm:text-lg font-bold text-slate-800 dark:text-zinc-100 leading-none">{thisMonthChecks}</p>
+                <p className="text-[10px] sm:text-xs text-slate-500 dark:text-zinc-400">This Month</p>
+              </div>
+            </div>
+            
+            <div className="hidden sm:block w-px h-8 bg-slate-200 dark:bg-white/10" />
+            
+            {/* Avg Score */}
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-amber-50 dark:bg-amber-900/20 flex items-center justify-center flex-shrink-0">
+                <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 dark:text-amber-400" />
+              </div>
+              <div>
+                <p className="text-base sm:text-lg font-bold text-slate-800 dark:text-zinc-100 leading-none">{avgScore}%</p>
+                <p className="text-[10px] sm:text-xs text-slate-500 dark:text-zinc-400">Avg Score</p>
+              </div>
+            </div>
+            
+            <div className="hidden sm:block w-px h-8 bg-slate-200 dark:bg-white/10" />
+            
+            {/* Clean Docs */}
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center flex-shrink-0">
+                <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
+              </div>
+              <div>
+                <p className="text-base sm:text-lg font-bold text-slate-800 dark:text-zinc-100 leading-none">{cleanDocs}</p>
+                <p className="text-[10px] sm:text-xs text-slate-500 dark:text-zinc-400">Clean</p>
+              </div>
+            </div>
+            
+            <div className="hidden sm:block w-px h-8 bg-slate-200 dark:bg-white/10" />
+            
+            {/* Flagged Docs */}
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-rose-50 dark:bg-rose-900/20 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-600 dark:text-rose-400" />
+              </div>
+              <div>
+                <p className="text-base sm:text-lg font-bold text-slate-800 dark:text-zinc-100 leading-none">{flaggedDocs}</p>
+                <p className="text-[10px] sm:text-xs text-slate-500 dark:text-zinc-400">Flagged</p>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+
         {/* Recent Checks */}
         {recentChecks.length > 0 && (
           <motion.div variants={itemVariants}>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-slate-800 dark:text-zinc-100">Recent Checks</h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-lg font-bold text-slate-800 dark:text-zinc-100">Recent Checks</h2>
               <Link 
                 to="/history" 
                 className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors flex items-center gap-1"
@@ -245,20 +289,20 @@ export default function Dashboard() {
                 {recentChecks.map((item, index) => (
                   <motion.div
                     key={item.id}
-                    className="p-4 sm:p-5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition-colors"
+                    className="p-3 sm:p-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition-colors"
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.4 + index * 0.05 }}
+                    transition={{ delay: 0.3 + index * 0.05 }}
                   >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className={`w-10 h-10 rounded-xl ${pctBg(item.overall_plagiarism_percent)} flex items-center justify-center flex-shrink-0`}>
-                        <FileText className={`w-5 h-5 ${pctColor(item.overall_plagiarism_percent)}`} />
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`w-9 h-9 rounded-lg ${pctBg(item.overall_plagiarism_percent)} flex items-center justify-center flex-shrink-0`}>
+                        <FileText className={`w-4 h-4 ${pctColor(item.overall_plagiarism_percent)}`} />
                       </div>
                       <div className="min-w-0">
-                        <p className="font-medium text-slate-800 dark:text-zinc-100 truncate">
+                        <p className="font-medium text-slate-800 dark:text-zinc-100 text-sm truncate">
                           {item.document_name}
                         </p>
-                        <p className="text-sm text-slate-500 dark:text-zinc-400">
+                        <p className="text-xs text-slate-500 dark:text-zinc-400">
                           {new Date(item.created_at).toLocaleDateString("en-US", { 
                             month: "short", 
                             day: "numeric",
@@ -268,9 +312,9 @@ export default function Dashboard() {
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3">
                       <div className="text-right">
-                        <span className={`text-lg font-bold ${pctColor(item.overall_plagiarism_percent)}`}>
+                        <span className={`text-base font-bold ${pctColor(item.overall_plagiarism_percent)}`}>
                           {item.overall_plagiarism_percent}%
                         </span>
                         <p className="text-xs text-slate-400 dark:text-zinc-500">
@@ -279,9 +323,9 @@ export default function Dashboard() {
                       </div>
                       <Link
                         to="/history"
-                        className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700 transition-colors"
+                        className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700 transition-colors"
                       >
-                        <ArrowUpRight className="w-5 h-5 text-slate-400 dark:text-zinc-500" />
+                        <ArrowUpRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
                       </Link>
                     </div>
                   </motion.div>
@@ -295,22 +339,22 @@ export default function Dashboard() {
         {recentChecks.length === 0 && !loading && (
           <motion.div 
             variants={itemVariants}
-            className="glass rounded-2xl p-12 text-center"
+            className="glass rounded-2xl p-10 text-center"
           >
-            <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mx-auto mb-4">
-              <AlertCircle className="w-8 h-8 text-slate-400 dark:text-zinc-500" />
+            <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mx-auto mb-3">
+              <AlertCircle className="w-7 h-7 text-slate-400 dark:text-zinc-500" />
             </div>
-            <h3 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 mb-2">
+            <h3 className="text-base font-semibold text-slate-800 dark:text-zinc-100 mb-1.5">
               No checks yet
             </h3>
-            <p className="text-slate-500 dark:text-zinc-400 mb-6 max-w-md mx-auto">
+            <p className="text-slate-500 dark:text-zinc-400 text-sm mb-5 max-w-md mx-auto">
               Start by uploading a document to check for plagiarism against our reference corpus.
             </p>
             <Link
               to="/check"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors"
             >
-              <FileSearch className="w-5 h-5" />
+              <FileSearch className="w-4 h-4" />
               Start Your First Check
             </Link>
           </motion.div>

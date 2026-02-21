@@ -9,6 +9,8 @@ interface Props {
   label?: string;
   /** Allow selecting / dropping multiple files at once. Default: false */
   multiple?: boolean;
+  /** Show internal "Recently added" list. Disable when parent has its own queue UI. */
+  showRecentFiles?: boolean;
 }
 
 export default function UploadZone({
@@ -16,6 +18,7 @@ export default function UploadZone({
   accept = ".pdf",
   label = "Drop your PDFs here, or click to browse",
   multiple = false,
+  showRecentFiles = true,
 }: Props) {
   const [dragActive, setDragActive] = useState(false);
   const [recentFiles, setRecentFiles] = useState<{ name: string; size: number; status: "success" | "error" }[]>([]);
@@ -147,7 +150,7 @@ export default function UploadZone({
 
       {/* Recent Files */}
       <AnimatePresence mode="popLayout">
-        {recentFiles.length > 0 && (
+        {showRecentFiles && recentFiles.length > 0 && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}

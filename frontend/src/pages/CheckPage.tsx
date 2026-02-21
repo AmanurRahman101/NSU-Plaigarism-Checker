@@ -114,7 +114,7 @@ export default function CheckPage() {
 
         {/* Upload Card */}
         <motion.div variants={itemVariants} className="glass rounded-2xl p-6 sm:p-8 pb-28 sm:pb-8">
-          <UploadZone onFile={setFile} label="Drop your PDF here, or click to browse" />
+          <UploadZone onFile={setFile} label="Drop your PDF here, or click to browse" showRecentFiles={false} />
 
           <AnimatePresence>
             {file && (

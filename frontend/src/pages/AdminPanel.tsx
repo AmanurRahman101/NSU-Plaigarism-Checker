@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
+import { useSearchParams } from "react-router-dom";
 import { 
   Upload, 
   Trash2, 
@@ -44,6 +45,7 @@ const itemVariants = {
 };
 
 export default function AdminPanel() {
+  const [searchParams, setSearchParams] = useSearchParams();
   /* ── Reference state ─────────────────────────── */
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
@@ -51,7 +53,9 @@ export default function AdminPanel() {
   const [refsLoading, setRefsLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"corpus" | "users">("corpus");
+  const [activeTab, setActiveTab] = useState<"corpus" | "users">(
+    searchParams.get("tab") === "users" ? "users" : "corpus"
+  );
 
   /* ── User management state ───────────────────── */
   const [users, setUsers] = useState<UserInfo[]>([]);
@@ -59,9 +63,19 @@ export default function AdminPanel() {
   const [promoting, setPromoting] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
+  // #region agent log
+  useEffect(() => {
+    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-1',hypothesisId:'H1',location:'AdminPanel.tsx:activeTab-effect',message:'activeTab changed',data:{activeTab},timestamp:Date.now()})}).catch(()=>{});
+  }, [activeTab]);
+  // #endregion
+
   /* ── Fetch refs ──────────────────────────────── */
   const fetchRefs = useCallback(async () => {
-    setRefsLoading(true);
+    const shouldShowLoading = refs.length === 0;
+    // #region agent log
+    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-6',hypothesisId:'H13',location:'AdminPanel.tsx:fetchRefs:start',message:'fetchRefs called',data:{activeTabSnapshot:activeTab,refsCount:refs.length,shouldShowLoading},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+    setRefsLoading(shouldShowLoading);
     try {
       const { data } = await api.get<RefFile[]>("/references/global");
       setRefs(data);
@@ -70,11 +84,15 @@ export default function AdminPanel() {
     } finally {
       setRefsLoading(false);
     }
-  }, []);
+  }, [refs.length, activeTab]);
 
   /* ── Fetch users ─────────────────────────────── */
   const fetchUsers = useCallback(async () => {
-    setUsersLoading(true);
+    const shouldShowLoading = users.length === 0;
+    // #region agent log
+    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-6',hypothesisId:'H13',location:'AdminPanel.tsx:fetchUsers:start',message:'fetchUsers called',data:{activeTabSnapshot:activeTab,usersCount:users.length,shouldShowLoading},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+    setUsersLoading(shouldShowLoading);
     try {
       const { data } = await api.get<UserInfo[]>("/auth/users");
       setUsers(data);
@@ -83,12 +101,34 @@ export default function AdminPanel() {
     } finally {
       setUsersLoading(false);
     }
+  }, [users.length, activeTab]);
+
+  /* Both tabs are always mounted (CSS show/hide), so load both on mount */
+  useEffect(() => {
+    fetchRefs();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    fetchRefs();
     fetchUsers();
-  }, [fetchRefs, fetchUsers]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // #region agent log
+  useEffect(() => {
+    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-2',hypothesisId:'H6',location:'AdminPanel.tsx:render-state-effect',message:'render state snapshot',data:{activeTab,showCorpus:activeTab==='corpus',showUsers:activeTab==='users',refsLoading,usersLoading,refsCount:refs.length,usersCount:users.length},timestamp:Date.now()})}).catch(()=>{});
+  }, [activeTab, refsLoading, usersLoading, refs.length, users.length]);
+  // #endregion
+
+  useEffect(() => {
+    const tab = searchParams.get("tab");
+    // #region agent log
+    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-1',hypothesisId:'H2',location:'AdminPanel.tsx:searchParams-effect',message:'searchParams observed',data:{tabParam:tab,currentActiveTab:activeTab},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+    if (tab === "users" || tab === "corpus") {
+      setActiveTab(tab);
+    }
+  }, [searchParams]);
 
   /* ── Reference upload ────────────────────────── */
   const existingNames = new Set(refs.map((r) => r.filename));
@@ -170,6 +210,21 @@ export default function AdminPanel() {
     });
   };
 
+  const handleTabChange = (tab: "corpus" | "users") => {
+    // #region agent log
+    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-1',hypothesisId:'H1',location:'AdminPanel.tsx:handleTabChange',message:'tab button clicked',data:{targetTab:tab,activeTabBefore:setActiveTab ? activeTab : 'unknown',search:searchParams.toString()},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+    // #region agent log
+    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-5',hypothesisId:'H12',location:'AdminPanel.tsx:handleTabChange:spa',message:'switching tab without hard reload',data:{tab,currentPath:window.location.pathname,currentSearch:window.location.search},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+    setActiveTab(tab);
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", tab);
+    setSearchParams(next, { replace: true });
+
+    // Data refresh is driven by activeTab effect to avoid duplicate fetch cycles.
+  };
+
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <motion.div
@@ -190,7 +245,7 @@ export default function AdminPanel() {
           </div>
           <div className="flex items-center gap-2 p-1 bg-slate-100 dark:bg-zinc-800 rounded-xl">
             <button
-              onClick={() => setActiveTab("corpus")}
+              onClick={() => handleTabChange("corpus")}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === "corpus"
                   ? "bg-white dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 shadow-sm"
@@ -201,7 +256,7 @@ export default function AdminPanel() {
               Corpus
             </button>
             <button
-              onClick={() => setActiveTab("users")}
+              onClick={() => handleTabChange("users")}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === "users"
                   ? "bg-white dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 shadow-sm"
@@ -209,22 +264,14 @@ export default function AdminPanel() {
               }`}
             >
               <Users className="w-4 h-4" />
-              Users
+              Users & Roles
             </button>
           </div>
         </motion.div>
 
         {/* Corpus Tab */}
-        <AnimatePresence mode="wait">
-          {activeTab === "corpus" && (
-            <motion.div
-              key="corpus"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2 }}
-              className="space-y-6"
-            >
+        <div className={activeTab === "corpus" ? "" : "hidden"}>
+          <div className="space-y-6">
               {/* Upload Section */}
               <motion.div variants={itemVariants} className="glass rounded-2xl p-6">
                 <h2 className="text-lg font-bold text-slate-800 dark:text-zinc-100 mb-4 flex items-center gap-2">
@@ -235,6 +282,7 @@ export default function AdminPanel() {
                   onFile={handleAdd}
                   label="Drop reference PDFs here, or click to browse"
                   multiple
+                  showRecentFiles={false}
                 />
 
                 {/* File Queue */}
@@ -322,7 +370,7 @@ export default function AdminPanel() {
                     <p className="text-slate-500 dark:text-zinc-400">No reference papers in the global corpus yet.</p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-200 dark:divide-white/10">
+                  <div className="max-h-[28rem] overflow-y-auto divide-y divide-slate-200 dark:divide-white/10">
                     {refs.map((ref, index) => (
                       <motion.div
                         key={ref.filename}
@@ -362,19 +410,37 @@ export default function AdminPanel() {
                   </div>
                 )}
               </motion.div>
-            </motion.div>
-          )}
+          </div>
+        </div>
 
-          {/* Users Tab */}
-          {activeTab === "users" && (
-            <motion.div
-              key="users"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2 }}
-              className="space-y-6"
-            >
+        {/* Users Tab */}
+        <div className={activeTab === "users" ? "" : "hidden"}>
+          <div className="space-y-6">
+              {/* Search */}
+              <motion.div variants={itemVariants} className="glass rounded-2xl p-4 sm:p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-zinc-100">
+                      How user/admin assignment works
+                    </p>
+                    <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1">
+                      New accounts are created from the Sign Up page as regular users. The very first account in a fresh database is auto-assigned as admin. Existing admins can promote any user to admin from this list.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
+                    <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-zinc-800">
+                      Total: {users.length}
+                    </span>
+                    <span className="px-2 py-1 rounded-full bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-400">
+                      Admins: {users.filter((u) => u.role === "admin").length}
+                    </span>
+                    <span className="px-2 py-1 rounded-full bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400">
+                      Users: {users.filter((u) => u.role !== "admin").length}
+                    </span>
+                  </div>
+                </div>
+              </motion.div>
+
               {/* Search */}
               <motion.div variants={itemVariants} className="glass rounded-2xl p-4">
                 <div className="relative">
@@ -485,9 +551,8 @@ export default function AdminPanel() {
                   </div>
                 )}
               </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+          </div>
+        </div>
 
         {/* Confirm Modal */}
         <ConfirmModal

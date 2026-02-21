@@ -178,6 +178,7 @@ export default function MyReferences() {
             onFile={handleAdd}
             label="Drop your reference PDFs here, or click to browse"
             multiple
+            showRecentFiles={false}
           />
 
           {/* File Queue */}
