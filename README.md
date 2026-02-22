@@ -1,219 +1,210 @@
 # NSU Plagiarism Checker
 
-An AI-powered plagiarism detection system that uses vector embeddings and semantic similarity to detect potential plagiarism in academic papers. Features a full-stack web application with a Turnitin-style report viewer.
+AI-powered plagiarism detection for academic PDFs using local embeddings and semantic similarity.  
+The app includes:
 
-## Features
+- FastAPI backend
+- React + TypeScript frontend
+- ChromaDB vector store
+- Ollama local models (no paid cloud API required)
 
-- **Vector-based Similarity Detection**: Uses ChromaDB for efficient vector storage and retrieval
-- **Semantic Analysis**: Employs advanced NLP techniques to understand content semantically
-- **Local AI Processing**: Runs entirely on your machine using Ollama (no cloud API needed)
-- **Multi-Tenant Architecture**: Admin global corpus + per-user private datasets in a single ChromaDB collection
-- **Role-Based Access**: Admin and user roles with JWT authentication
-- **Turnitin-style Report**: Color-coded highlighted sentences with source attribution and AI explanations
-- **Dataset Toggles**: Choose to check against admin corpus, private corpus, or both
+## What It Does
 
-## Technologies
+- Upload reference papers into:
+  - Global admin dataset
+  - Private per-user dataset
+- Check a PDF against one or both datasets
+- View sentence-level plagiarism results with similarity labels
+- Save and revisit past check reports
+
+## Current Stack
 
 ### Backend
-- **Python 3.11+** - Core language
-- **FastAPI** - REST API framework
-- **LangChain** - LLM orchestration framework
-- **ChromaDB** - Vector database for embeddings
-- **Ollama** - Local LLM runtime (llama3.2:3b, nomic-embed-text)
-- **SQLAlchemy + SQLite** - User authentication database
-- **PyJWT + bcrypt** - JWT tokens and password hashing
+- Python 3.11 or 3.12 (recommended)
+- FastAPI
+- SQLAlchemy + SQLite
+- LangChain + ChromaDB
+- Ollama (`nomic-embed-text`, `llama3.2:3b`)
+- PyJWT + bcrypt
 
 ### Frontend
-- **React 18** + **TypeScript**
-- **Vite** - Build tool
-- **Tailwind CSS** - Styling
-- **React Router v6** - Client-side routing
-- **Axios** - HTTP client with JWT interceptor
+- React 19 + TypeScript
+- Vite
+- React Router 7
+- Tailwind CSS 4
+- Axios
 
-## Project Structure
+## Prerequisites (Any New Laptop)
 
-```
-nsu-plaigarism-checker/
-├── backend/
-│   ├── api/
-│   │   ├── main.py              # FastAPI app, CORS, startup
-│   │   ├── auth.py              # /api/auth/register, /login
-│   │   ├── deps.py              # JWT auth dependency
-│   │   ├── schemas.py           # Pydantic request/response models
-│   │   └── routes/
-│   │       ├── references.py    # POST /api/references/upload
-│   │       └── check.py         # POST /api/check
-│   ├── core/
-│   │   ├── embeddings.py        # Shared Chroma + Ollama init
-│   │   ├── ingestion.py         # PDF ingestion with owner metadata
-│   │   └── comparison.py        # Plagiarism comparison with filters
-│   ├── db/
-│   │   ├── database.py          # SQLAlchemy engine + session
-│   │   └── models.py            # User model
-│   ├── config.py                # Paths, JWT settings, collection name
-│   ├── data/
-│   │   ├── chroma_db/           # Vector database (auto-generated)
-│   │   ├── source_papers/       # Legacy CLI source papers
-│   │   └── uploads/             # Temp storage for uploaded PDFs
-│   ├── requirements.txt
-│   └── venv/
-├── frontend/
-│   ├── src/
-│   │   ├── api/client.ts        # Axios instance with JWT
-│   │   ├── components/
-│   │   │   ├── layout/Navbar.tsx
-│   │   │   ├── auth/ProtectedRoute.tsx
-│   │   │   ├── upload/UploadZone.tsx
-│   │   │   ├── upload/DatasetToggles.tsx
-│   │   │   └── report/
-│   │   │       ├── ReportViewer.tsx
-│   │   │       ├── DocumentPane.tsx
-│   │   │       ├── SourcePane.tsx
-│   │   │       ├── HighlightedSentence.tsx
-│   │   │       └── SummaryBanner.tsx
-│   │   ├── pages/
-│   │   │   ├── Login.tsx
-│   │   │   ├── Dashboard.tsx
-│   │   │   ├── CheckPage.tsx
-│   │   │   └── AdminPanel.tsx
-│   │   ├── context/AuthContext.tsx
-│   │   ├── types/index.ts
-│   │   ├── App.tsx
-│   │   └── main.tsx
-│   ├── package.json
-│   └── vite.config.ts
-└── README.md
+Install these first:
+
+1. **Git**
+2. **Python 3.11 or 3.12**
+3. **Node.js 20+** (includes npm)
+4. **Ollama** from https://ollama.ai
+
+Then pull required models:
+
+```bash
+ollama pull nomic-embed-text
+ollama pull llama3.2:3b
 ```
 
-## Prerequisites
+## Project Setup
 
-- **Python 3.9 - 3.12** (3.11 or 3.12 recommended)
-  - Python 3.14+ is NOT compatible due to library dependencies
-- **Node.js 18+** and npm
-- **Ollama** - For running local LLM models
-  - Download from [ollama.ai](https://ollama.ai)
-  - Required models: `llama3.2:3b` and `nomic-embed-text`
-
-## Setup
-
-### 1. Clone the Repository
+### 1) Clone
 
 ```bash
 git clone https://github.com/AmanurRahman101/NSU-Plaigarism-Checker.git
 cd NSU-Plaigarism-Checker
 ```
 
-### 2. Backend Setup
+### 2) Backend Setup
 
-```bash
+#### Windows (PowerShell)
+
+```powershell
 cd backend
-
-# Create virtual environment with Python 3.11
-py -3.11 -m venv venv        # Windows
-python3.11 -m venv venv      # Linux/Mac
-
-# Activate
-.\venv\Scripts\Activate.ps1  # Windows PowerShell
-source venv/bin/activate      # Linux/Mac
-
-# Install dependencies
+py -3.11 -m venv venv
+.\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-### 3. Install Ollama Models
+#### macOS / Linux (bash/zsh)
 
 ```bash
-ollama pull llama3.2:3b
-ollama pull nomic-embed-text
-ollama serve
+cd backend
+python3.11 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
 ```
 
-### 4. Frontend Setup
+### 3) Frontend Setup
 
 ```bash
 cd frontend
 npm install
 ```
 
-## Running the Application
+## Run the App
 
-### Start the Backend (Terminal 1)
+You need three terminals: Ollama, backend, frontend.
+
+### Terminal A: Ollama
+
+```bash
+ollama serve
+```
+
+### Terminal B: Backend (port 8000)
+
+#### Windows (PowerShell)
+
+```powershell
+cd backend
+.\venv\Scripts\Activate.ps1
+uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+#### macOS / Linux
 
 ```bash
 cd backend
-.\venv\Scripts\Activate.ps1
-uvicorn api.main:app --reload --port 8000
+source venv/bin/activate
+uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-The API will be available at `http://localhost:8000`. Swagger docs at `http://localhost:8000/docs`.
-
-### Start the Frontend (Terminal 2)
+### Terminal C: Frontend (port 5173)
 
 ```bash
 cd frontend
 npm run dev
 ```
 
-The web UI will be available at `http://localhost:5173`.
+Open:
 
-## API Endpoints
+- Frontend: http://localhost:5173
+- Backend docs: http://localhost:8000/docs
+- Health check: http://localhost:8000/api/health
 
-| Endpoint | Method | Auth | Description |
-|---|---|---|---|
-| `/api/auth/register` | POST | No | Create account (username, password, role) |
-| `/api/auth/login` | POST | No | Login and receive JWT token |
-| `/api/references/upload` | POST | JWT | Upload a reference PDF (admin or private) |
-| `/api/check/` | POST | JWT | Upload test PDF and run plagiarism check |
+## Windows Quick Start Scripts
 
-## Usage
+From project root:
 
-1. **Register** an account at the login page (choose admin or user role)
-2. **Admin**: Go to Admin Panel to upload reference papers to the global corpus
-3. **Check**: Go to Check page, upload a test PDF, select dataset toggles, and run the analysis
-4. **Review**: The report shows color-coded highlights with source attribution
+- `start.bat` starts backend and frontend in separate windows
+- `stop.bat` stops both services (port/window-title based)
 
-### Dataset Toggles
+You still need `ollama serve` running.
 
-- **Admin Global Dataset** - Papers uploaded by admins, visible to everyone
-- **My Private Dataset** - Papers you uploaded, visible only to you
-- **Both** - Search across all accessible papers (default)
+## First-Time Usage
 
-### Color Coding
+1. Open the app and register.
+2. The **first registered account** becomes `admin`.
+3. Upload reference PDFs:
+   - Admin can upload to global dataset.
+   - Any user can upload to private dataset.
+4. Go to **Check** page and run plagiarism analysis.
+5. View results and revisit them in **History**.
 
-| Color | Meaning | Similarity |
-|---|---|---|
-| Red | Direct Copy | 90%+ |
-| Orange | High Similarity | 70-89% |
-| Yellow | Moderate Similarity | 50-69% |
-| Blue | Low Similarity | 30-49% |
+## API Overview
 
-## Architecture
+### Auth
+- `POST /api/auth/register` - Register user (role is auto-assigned by backend)
+- `POST /api/auth/login` - Login and receive JWT token
+- `GET /api/auth/users` - Admin-only list users
+- `POST /api/auth/promote?user_id=<id>` - Admin-only promote user
 
-### Multi-Tenant ChromaDB
+### References
+- `POST /api/references/upload` - Upload PDF (`is_admin=true|false`)
+- `GET /api/references/mine` - List current user's private references
+- `GET /api/references/global` - List global admin references
+- `DELETE /api/references/delete` - Delete private reference by filename
+- `DELETE /api/references/delete-global` - Delete global reference (admin only)
 
-All documents are stored in a single ChromaDB collection (`nsu_plagiarism_corpus`). Each chunk carries an `owner` metadata tag:
+### Plagiarism Check
+- `POST /api/check/` - Run plagiarism check
+- `GET /api/check/history` - List past checks for current user
+- `GET /api/check/history/{report_id}` - Full saved report
 
-- Admin papers: `{"owner": "admin"}`
-- User papers: `{"owner": "user_<id>"}`
+### System
+- `GET /` - Root status
+- `GET /api/health` - Health/version status
 
-The backend constructs metadata filters based on the frontend toggles to scope searches appropriately.
+## Important Notes for Portability
 
-### Authentication
-
-- SQLite database stores users with bcrypt-hashed passwords
-- JWT tokens are issued on login/register (24h expiry)
-- Every API request includes the token in the `Authorization: Bearer` header
+- App data is created under `backend/data/` at runtime.
+- SQLite DB file: `backend/data/nsu_plagiarism.db`
+- ChromaDB files: `backend/data/chroma_db/`
+- Uploaded temp files: `backend/data/uploads/`
+- For a clean fresh environment, delete `backend/data/` before first run.
 
 ## Troubleshooting
 
-### Python Version Error
-Use Python 3.11 or 3.12. Python 3.14+ is not compatible with Pydantic V1.
+### Python install issues
+- Use Python 3.11 or 3.12.
+- If `py -3.11` fails on Windows, install Python 3.11 and re-open terminal.
 
-### Ollama Connection Error
-Make sure Ollama is running: `ollama serve`
+### PowerShell activation blocked
 
-### Slow Analysis
-The AI explanation phase uses the LLM for each page's top match. Large PDFs may take several minutes.
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+Then activate venv again.
+
+### Ollama connection/model errors
+- Ensure `ollama serve` is running.
+- Ensure both models were pulled:
+  - `ollama pull nomic-embed-text`
+  - `ollama pull llama3.2:3b`
+
+### Frontend cannot reach backend
+- Confirm backend is running on port `8000`.
+- `frontend/vite.config.ts` proxies `/api` to `http://localhost:8000`.
+
+### Port already in use
+- Backend: change `--port 8000` to another port.
+- Frontend: run `npm run dev -- --port 5174` if needed.
 
 ## Contributors
 
@@ -222,4 +213,4 @@ The AI explanation phase uses the LLM for each page's top match. Large PDFs may 
 
 ---
 
-**Made with care by the NSU Team** | [Report Issues](https://github.com/AmanurRahman101/NSU-Plaigarism-Checker/issues)
+Issues and feedback: https://github.com/AmanurRahman101/NSU-Plaigarism-Checker/issues
