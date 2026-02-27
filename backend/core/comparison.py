@@ -40,13 +40,35 @@ def build_chroma_filter(
     check_admin: bool,
     check_private: bool,
     user_id: str,
+    admin_file_list: list[str] | None = None,
+    private_file_list: list[str] | None = None,
 ) -> dict[str, Any] | None:
-    """Build a ChromaDB ``where`` filter from the frontend toggles."""
+    """Build a ChromaDB ``where`` filter from the frontend toggles.
+
+    When *_file_list is non-empty, only those specific files are included
+    for that dataset.  An empty list (or None) means "use all files in
+    the dataset" — nothing is deleted, just filtered at query time.
+    """
     parts: list[dict] = []
+
     if check_admin:
-        parts.append({"owner": "admin"})
+        owner_filter: dict[str, Any] = {"owner": "admin"}
+        if admin_file_list:
+            parts.append(
+                {"$and": [owner_filter, {"source": {"$in": admin_file_list}}]}
+            )
+        else:
+            parts.append(owner_filter)
+
     if check_private:
-        parts.append({"owner": f"user_{user_id}"})
+        owner_filter = {"owner": f"user_{user_id}"}
+        if private_file_list:
+            parts.append(
+                {"$and": [owner_filter, {"source": {"$in": private_file_list}}]}
+            )
+        else:
+            parts.append(owner_filter)
+
     if not parts:
         return None
     if len(parts) == 1:

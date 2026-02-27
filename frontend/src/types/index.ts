@@ -73,6 +73,13 @@ export interface CheckHistoryDetail extends CheckHistoryItem {
   report_json: string;
 }
 
+// ── References ───────────────────────────────────────────────────
+
+export interface RefFile {
+  filename: string;
+  chunks: number;
+}
+
 // ── Upload ───────────────────────────────────────────────────────
 
 export interface UploadResponse {

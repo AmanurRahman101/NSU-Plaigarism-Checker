@@ -48,6 +48,8 @@ async def check_plagiarism(
     file: UploadFile = File(...),
     check_admin: bool = Form(True),
     check_private: bool = Form(True),
+    admin_files: str = Form("[]"),
+    private_files: str = Form("[]"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -57,8 +59,20 @@ async def check_plagiarism(
     if not check_admin and not check_private:
         raise HTTPException(status_code=400, detail="Select at least one dataset.")
 
+    # Parse optional per-file selections (JSON string arrays)
+    try:
+        admin_file_list: list[str] = json.loads(admin_files) if admin_files else []
+        private_file_list: list[str] = json.loads(private_files) if private_files else []
+    except (json.JSONDecodeError, TypeError):
+        admin_file_list = []
+        private_file_list = []
+
     chroma_filter = build_chroma_filter(
-        check_admin, check_private, str(current_user.id)
+        check_admin,
+        check_private,
+        str(current_user.id),
+        admin_file_list=admin_file_list,
+        private_file_list=private_file_list,
     )
     temp_path = _save_temp(file)
     try:

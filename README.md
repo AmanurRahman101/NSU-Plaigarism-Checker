@@ -1,65 +1,50 @@
 # NSU Plagiarism Checker
 
 AI-powered plagiarism detection for academic PDFs using local embeddings and semantic similarity.  
-The app includes:
+This project is fully local at runtime (backend, frontend, vector DB, and models run on your machine).
 
-- FastAPI backend
-- React + TypeScript frontend
-- ChromaDB vector store
-- Ollama local models (no paid cloud API required)
+## What this project does
 
-## What It Does
-
-- Upload reference papers into:
+- Upload reference PDFs into:
   - Global admin dataset
-  - Private per-user dataset
-- Check a PDF against one or both datasets
-- View sentence-level plagiarism results with similarity labels
-- Save and revisit past check reports
+  - Private user dataset
+- Check a test PDF against one or both datasets
+- Show sentence-level similarity results in a report view
+- Save check history per user
 
-## Current Stack
+## Quickstart (new laptop)
 
-### Backend
-- Python 3.11 or 3.12 (recommended)
-- FastAPI
-- SQLAlchemy + SQLite
-- LangChain + ChromaDB
-- Ollama (`nomic-embed-text`, `llama3.2:3b`)
-- PyJWT + bcrypt
+1. Install: Git, Python 3.11/3.12, Node.js 20+, Ollama
+2. Clone repo
+3. Install backend dependencies
+4. Install frontend dependencies
+5. Pull Ollama models once
+6. Run Ollama + backend + frontend
 
-### Frontend
-- React 19 + TypeScript
-- Vite
-- React Router 7
-- Tailwind CSS 4
-- Axios
+## Prerequisites
 
-## Prerequisites (Any New Laptop)
+- **Git**
+- **Python**: 3.11 or 3.12 (recommended)
+- **Node.js**: 20+ (includes npm)
+- **Ollama**: https://ollama.ai
 
-Install these first:
-
-1. **Git**
-2. **Python 3.11 or 3.12**
-3. **Node.js 20+** (includes npm)
-4. **Ollama** from https://ollama.ai
-
-Then pull required models:
+Pull required models once:
 
 ```bash
 ollama pull nomic-embed-text
 ollama pull llama3.2:3b
 ```
 
-## Project Setup
+## Setup
 
-### 1) Clone
+### 1) Clone repository
 
 ```bash
 git clone https://github.com/AmanurRahman101/NSU-Plaigarism-Checker.git
 cd NSU-Plaigarism-Checker
 ```
 
-### 2) Backend Setup
+### 2) Backend setup
 
 #### Windows (PowerShell)
 
@@ -70,7 +55,7 @@ py -3.11 -m venv venv
 pip install -r requirements.txt
 ```
 
-#### macOS / Linux (bash/zsh)
+#### macOS / Linux
 
 ```bash
 cd backend
@@ -79,24 +64,24 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3) Frontend Setup
+### 3) Frontend setup
 
 ```bash
 cd frontend
-npm install
+npm ci
 ```
 
-## Run the App
+## Run the application
 
-You need three terminals: Ollama, backend, frontend.
+Use 3 terminals.
 
-### Terminal A: Ollama
+### Terminal A (Ollama)
 
 ```bash
 ollama serve
 ```
 
-### Terminal B: Backend (port 8000)
+### Terminal B (Backend, port 8000)
 
 #### Windows (PowerShell)
 
@@ -114,7 +99,7 @@ source venv/bin/activate
 uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### Terminal C: Frontend (port 5173)
+### Terminal C (Frontend, port 5173)
 
 ```bash
 cd frontend
@@ -127,84 +112,179 @@ Open:
 - Backend docs: http://localhost:8000/docs
 - Health check: http://localhost:8000/api/health
 
-## Windows Quick Start Scripts
+## Windows helper scripts
 
 From project root:
 
 - `start.bat` starts backend and frontend in separate windows
-- `stop.bat` stops both services (port/window-title based)
+- `stop.bat` stops both services
 
-You still need `ollama serve` running.
+Note: `ollama serve` must still be running.
 
-## First-Time Usage
+## Team workflow (safe updates without breakage)
 
-1. Open the app and register.
-2. The **first registered account** becomes `admin`.
-3. Upload reference PDFs:
-   - Admin can upload to global dataset.
-   - Any user can upload to private dataset.
-4. Go to **Check** page and run plagiarism analysis.
-5. View results and revisit them in **History**.
+### Daily update workflow
 
-## API Overview
+```bash
+git checkout <your-branch>
+git pull
+```
+
+Then reinstall only what changed:
+
+```bash
+cd frontend
+npm ci
+cd ../backend
+pip install -r requirements.txt
+```
+
+### Commit workflow (recommended)
+
+Before committing:
+
+```bash
+# frontend
+cd frontend
+npm run build
+
+# backend (if backend changes made)
+cd ../backend
+python -m compileall .
+```
+
+Commit with focused changes:
+
+```bash
+git add <files>
+git commit -m "clear, scoped commit message"
+git push
+```
+
+### Branch sync guidance
+
+Use normal merge/pull by default.
+
+- Safe default:
+  - `git pull` (preserves history)
+- Force overwrite (advanced, destructive):
+  - `git reset --hard origin/<source-branch>`
+  - `git push --force`
+  - Use only when intentionally replacing a branch.
+
+## Dependency policy (important)
+
+| Command | Use when | Result |
+|---|---|---|
+| `npm ci` | Normal setup, teammate sync, CI | Installs exactly from `package-lock.json` |
+| `npm install` | You intentionally update dependencies | Re-resolves and updates lockfile |
+| `npm audit fix` | Non-breaking security patch attempts | May update lockfile/package graph |
+| `npm audit fix --force` | Last resort only | Can introduce breaking changes |
+
+Rules:
+
+- Keep `frontend/package-lock.json` committed.
+- Teammates should use `npm ci` to avoid dependency drift.
+- If you change dependencies, commit both:
+  - `frontend/package.json`
+  - `frontend/package-lock.json`
+
+## First-time usage in app
+
+1. Register an account.
+2. First registered account becomes `admin`.
+3. Upload references (global/private based on role).
+4. Run plagiarism check from the Check page.
+5. View saved reports in History.
+
+## API overview
 
 ### Auth
-- `POST /api/auth/register` - Register user (role is auto-assigned by backend)
-- `POST /api/auth/login` - Login and receive JWT token
-- `GET /api/auth/users` - Admin-only list users
-- `POST /api/auth/promote?user_id=<id>` - Admin-only promote user
+- `POST /api/auth/register` - Register user (role auto-assigned by backend)
+- `POST /api/auth/login` - Login, return JWT token
+- `GET /api/auth/users` - Admin only
+- `POST /api/auth/promote?user_id=<id>` - Admin only
 
 ### References
-- `POST /api/references/upload` - Upload PDF (`is_admin=true|false`)
-- `GET /api/references/mine` - List current user's private references
-- `GET /api/references/global` - List global admin references
-- `DELETE /api/references/delete` - Delete private reference by filename
-- `DELETE /api/references/delete-global` - Delete global reference (admin only)
+- `POST /api/references/upload` - Upload reference (`is_admin=true|false`)
+- `GET /api/references/mine` - My private references
+- `GET /api/references/global` - Global references
+- `DELETE /api/references/delete` - Delete from private dataset
+- `DELETE /api/references/delete-global` - Delete from global dataset (admin)
 
-### Plagiarism Check
-- `POST /api/check/` - Run plagiarism check
-- `GET /api/check/history` - List past checks for current user
-- `GET /api/check/history/{report_id}` - Full saved report
+### Checks
+- `POST /api/check/` - Run check
+- `GET /api/check/history` - List check history
+- `GET /api/check/history/{report_id}` - Get saved report detail
 
 ### System
 - `GET /` - Root status
-- `GET /api/health` - Health/version status
+- `GET /api/health` - Health/version
 
-## Important Notes for Portability
+## Project data locations
 
-- App data is created under `backend/data/` at runtime.
-- SQLite DB file: `backend/data/nsu_plagiarism.db`
-- ChromaDB files: `backend/data/chroma_db/`
-- Uploaded temp files: `backend/data/uploads/`
-- For a clean fresh environment, delete `backend/data/` before first run.
+- SQLite DB: `backend/data/nsu_plagiarism.db`
+- Chroma DB: `backend/data/chroma_db/`
+- Upload temp files: `backend/data/uploads/`
+
+For a clean local reset, remove `backend/data/` (this deletes local DB/history/index data).
 
 ## Troubleshooting
 
-### Python install issues
-- Use Python 3.11 or 3.12.
-- If `py -3.11` fails on Windows, install Python 3.11 and re-open terminal.
+### `npm` not recognized
 
-### PowerShell activation blocked
+- Install Node.js 20+ and reopen terminal.
+- Verify:
 
 ```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+node -v
+npm -v
 ```
 
-Then activate venv again.
+### PowerShell blocks venv activation
 
-### Ollama connection/model errors
-- Ensure `ollama serve` is running.
-- Ensure both models were pulled:
-  - `ollama pull nomic-embed-text`
-  - `ollama pull llama3.2:3b`
+Run once:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force
+```
+
+Then reopen terminal and activate:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+### venv not activating
+
+- Confirm path:
+  - `backend\venv\Scripts\Activate.ps1`
+- If missing, recreate:
+
+```powershell
+cd backend
+py -3.11 -m venv venv
+```
+
+### Vulnerabilities appear after install
+
+This can happen even if install succeeds because audit databases change over time.
+
+Safe approach:
+
+```bash
+cd frontend
+npm audit
+npm audit fix
+npm run build
+```
+
+Avoid `npm audit fix --force` unless you are ready to handle breaking changes.
 
 ### Frontend cannot reach backend
-- Confirm backend is running on port `8000`.
-- `frontend/vite.config.ts` proxies `/api` to `http://localhost:8000`.
 
-### Port already in use
-- Backend: change `--port 8000` to another port.
-- Frontend: run `npm run dev -- --port 5174` if needed.
+- Ensure backend is running on `http://localhost:8000`.
+- Vite proxy is configured to forward `/api` to backend.
 
 ## Contributors
 

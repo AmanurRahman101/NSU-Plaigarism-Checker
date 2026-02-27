@@ -1,9 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { FileSearch, AlertCircle, CheckCircle2, Sparkles, ArrowRight, FileText, Shield } from "lucide-react";
 import api from "../api/client";
-import type { PlagiarismReport } from "../types";
+import type { PlagiarismReport, RefFile } from "../types";
 import UploadZone from "../components/upload/UploadZone";
 import DatasetToggles from "../components/upload/DatasetToggles";
 import ReportViewer from "../components/report/ReportViewer";
@@ -48,6 +48,46 @@ export default function CheckPage() {
   const [error, setError] = useState("");
   const [progressStep, setProgressStep] = useState(0);
 
+  // ── Per-file selection state ──────────────────────────────────
+  const [adminFiles, setAdminFiles] = useState<RefFile[]>([]);
+  const [privateFiles, setPrivateFiles] = useState<RefFile[]>([]);
+  const [adminFilesLoading, setAdminFilesLoading] = useState(false);
+  const [privateFilesLoading, setPrivateFilesLoading] = useState(false);
+  const [selectedAdminFiles, setSelectedAdminFiles] = useState<string[]>([]);
+  const [selectedPrivateFiles, setSelectedPrivateFiles] = useState<string[]>([]);
+
+  // Fetch file lists on mount
+  const fetchAdminFiles = useCallback(async () => {
+    setAdminFilesLoading(true);
+    try {
+      const { data } = await api.get<RefFile[]>("/references/global");
+      setAdminFiles(data);
+      setSelectedAdminFiles(data.map((f) => f.filename));
+    } catch {
+      /* ignore – empty list is fine */
+    } finally {
+      setAdminFilesLoading(false);
+    }
+  }, []);
+
+  const fetchPrivateFiles = useCallback(async () => {
+    setPrivateFilesLoading(true);
+    try {
+      const { data } = await api.get<RefFile[]>("/references/mine");
+      setPrivateFiles(data);
+      setSelectedPrivateFiles(data.map((f) => f.filename));
+    } catch {
+      /* ignore */
+    } finally {
+      setPrivateFilesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAdminFiles();
+    fetchPrivateFiles();
+  }, [fetchAdminFiles, fetchPrivateFiles]);
+
   // Cycle through progress steps while loading
   useEffect(() => {
     if (!loading) {
@@ -64,18 +104,37 @@ export default function CheckPage() {
 
   const handleCheck = async () => {
     if (!file) return;
-    if (!checkAdmin && !checkPrivate) {
-      setError("Select at least one dataset to check against.");
-      return;
-    }
     setError("");
     setLoading(true);
     setReport(null);
 
+    // If a dataset is enabled but ALL its files are selected, send empty
+    // array so the backend uses the faster owner-only filter.
+    const adminFilesToSend =
+      checkAdmin && selectedAdminFiles.length > 0 && selectedAdminFiles.length < adminFiles.length
+        ? selectedAdminFiles
+        : [];
+    const privateFilesToSend =
+      checkPrivate && selectedPrivateFiles.length > 0 && selectedPrivateFiles.length < privateFiles.length
+        ? selectedPrivateFiles
+        : [];
+
+    // If a dataset is toggled on but user explicitly deselected every file, treat it as off
+    const effectiveAdmin = checkAdmin && selectedAdminFiles.length > 0;
+    const effectivePrivate = checkPrivate && selectedPrivateFiles.length > 0;
+
+    if (!effectiveAdmin && !effectivePrivate) {
+      setError("Select at least one file from a dataset to check against.");
+      setLoading(false);
+      return;
+    }
+
     const form = new FormData();
     form.append("file", file);
-    form.append("check_admin", String(checkAdmin));
-    form.append("check_private", String(checkPrivate));
+    form.append("check_admin", String(effectiveAdmin));
+    form.append("check_private", String(effectivePrivate));
+    form.append("admin_files", JSON.stringify(adminFilesToSend));
+    form.append("private_files", JSON.stringify(privateFilesToSend));
 
     try {
       const { data } = await api.post<PlagiarismReport>("/check/", form);
@@ -156,6 +215,14 @@ export default function CheckPage() {
               checkPrivate={checkPrivate}
               onToggleAdmin={setCheckAdmin}
               onTogglePrivate={setCheckPrivate}
+              adminFiles={adminFiles}
+              privateFiles={privateFiles}
+              adminFilesLoading={adminFilesLoading}
+              privateFilesLoading={privateFilesLoading}
+              selectedAdminFiles={selectedAdminFiles}
+              selectedPrivateFiles={selectedPrivateFiles}
+              onSelectedAdminFilesChange={setSelectedAdminFiles}
+              onSelectedPrivateFilesChange={setSelectedPrivateFiles}
             />
           </div>
 
