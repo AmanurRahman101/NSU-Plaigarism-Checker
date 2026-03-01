@@ -7,14 +7,39 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
 
-from db.database import engine, Base
+from db.database import engine, Base, SessionLocal
+from db.models import User
 from api.auth import router as auth_router
 from api.routes.references import router as ref_router
 from api.routes.check import router as check_router
 
 # Create all SQL tables on startup
 Base.metadata.create_all(bind=engine)
+
+# ── Migrate existing DB: add is_owner column if missing & set first user ──
+def _migrate_owner_flag():
+    inspector = inspect(engine)
+    columns = [c["name"] for c in inspector.get_columns("users")]
+    if "is_owner" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE users ADD COLUMN is_owner BOOLEAN DEFAULT 0"))
+    # Ensure the earliest user is marked as owner
+    db = SessionLocal()
+    try:
+        first_user = db.query(User).order_by(User.id).first()
+        if first_user and not first_user.is_owner:
+            first_user.is_owner = True
+            first_user.role = "admin"
+            db.commit()
+    finally:
+        db.close()
+
+try:
+    _migrate_owner_flag()
+except Exception:
+    pass  # table may not exist yet on a fresh DB
 
 app = FastAPI(title="NSU Plagiarism Checker", version="1.0.0")
 

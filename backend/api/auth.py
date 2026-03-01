@@ -53,9 +53,10 @@ def register(data: UserRegister, db: Session = Depends(get_db)):
             detail="Email already registered",
         )
 
-    # First user ever → admin; everyone else → user
+    # First user ever → admin + owner; everyone else → user
     user_count = db.query(User).count()
-    assigned_role = "admin" if user_count == 0 else "user"
+    is_first_user = user_count == 0
+    assigned_role = "admin" if is_first_user else "user"
 
     user = User(
         nsu_id=data.nsu_id,
@@ -63,6 +64,7 @@ def register(data: UserRegister, db: Session = Depends(get_db)):
         email=data.email,
         hashed_password=_hash_password(data.password),
         role=assigned_role,
+        is_owner=is_first_user,
     )
     db.add(user)
     db.commit()
@@ -76,6 +78,7 @@ def register(data: UserRegister, db: Session = Depends(get_db)):
         full_name=user.full_name,
         email=user.email,
         role=user.role,
+        is_owner=user.is_owner,
     )
 
 
@@ -96,6 +99,7 @@ def login(data: UserLogin, db: Session = Depends(get_db)):
         full_name=user.full_name,
         email=user.email,
         role=user.role,
+        is_owner=user.is_owner,
     )
 
 
@@ -129,3 +133,25 @@ def promote_user(
     target.role = "admin"
     db.commit()
     return {"message": f"User '{target.full_name}' promoted to admin"}
+
+
+@router.post("/demote")
+def demote_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not current_user.is_owner:
+        raise HTTPException(status_code=403, detail="Only the owner can demote admins")
+
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    if target.is_owner:
+        raise HTTPException(status_code=400, detail="Cannot demote the owner")
+    if target.role != "admin":
+        raise HTTPException(status_code=400, detail="User is not an admin")
+
+    target.role = "user"
+    db.commit()
+    return {"message": f"Admin '{target.full_name}' demoted to user"}

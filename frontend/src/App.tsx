@@ -11,6 +11,7 @@ import AdminPanel from "./pages/AdminPanel";
 import MyReferences from "./pages/MyReferences";
 import History from "./pages/History";
 import { Toaster } from "react-hot-toast";
+import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 
 export default function App() {
   return (
@@ -20,6 +21,7 @@ export default function App() {
           <div className="min-h-screen bg-slate-100 dark:bg-[#09090b] flex flex-col transition-colors">
             <Navbar />
             <main className="flex-1">
+              <ErrorBoundary label="Page failed to load">
               <Routes>
                 <Route path="/login" element={<Login />} />
                 <Route
@@ -63,6 +65,7 @@ export default function App() {
                   }
                 />
               </Routes>
+              </ErrorBoundary>
             </main>
             <Footer />
             <Toaster position="bottom-right" />

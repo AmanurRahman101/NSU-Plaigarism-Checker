@@ -46,6 +46,7 @@ export interface TokenResponse {
   full_name: string;
   email: string;
   role: string;
+  is_owner: boolean;
 }
 
 export interface AuthState {
@@ -55,6 +56,7 @@ export interface AuthState {
   fullName: string | null;
   email: string | null;
   role: string | null;
+  isOwner: boolean;
 }
 
 // ── Check History ────────────────────────────────────────────────
@@ -95,5 +97,6 @@ export interface UserInfo {
   full_name: string;
   email: string;
   role: string;
+  is_owner: boolean;
   created_at: string;
 }
