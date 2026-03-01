@@ -9,7 +9,8 @@ This project is fully local at runtime (backend, frontend, vector DB, and models
   - Global admin dataset
   - Private user dataset
 - Check a test PDF against one or both datasets
-- Show sentence-level similarity results in a report view
+- **Customize which files** to include per check (e.g. use only 3 of 50 PDFs; unselected files stay in the DB)
+- Show sentence-level **semantic similarity** results in a report view (embedding-based, not exact text match)
 - Save check history per user
 
 ## Quickstart (new laptop)
@@ -195,7 +196,8 @@ Rules:
 2. First registered account becomes `admin`.
 3. Upload references (global/private based on role).
 4. Run plagiarism check from the Check page.
-5. View saved reports in History.
+5. Optionally **customize** which reference files to include (Admin Global and My Private each have a "Customize" option).
+6. View saved reports in History.
 
 ## API overview
 
@@ -213,7 +215,7 @@ Rules:
 - `DELETE /api/references/delete-global` - Delete from global dataset (admin)
 
 ### Checks
-- `POST /api/check/` - Run check
+- `POST /api/check/` - Run check (optional `admin_files`, `private_files` as JSON arrays to limit which files are queried)
 - `GET /api/check/history` - List check history
 - `GET /api/check/history/{report_id}` - Get saved report detail
 
@@ -285,6 +287,13 @@ Avoid `npm audit fix --force` unless you are ready to handle breaking changes.
 
 - Ensure backend is running on `http://localhost:8000`.
 - Vite proxy is configured to forward `/api` to backend.
+
+### Reference upload fails
+
+- **File type**: Only PDFs are accepted.
+- **File size**: Max 20 MB per file.
+- **Global corpus**: Only admins can upload; use Admin Panel.
+- **Ollama**: Must be running (`ollama serve`) for embeddings; pull `nomic-embed-text` if missing.
 
 ## Contributors
 

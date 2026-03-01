@@ -53,7 +53,7 @@ def register(data: UserRegister, db: Session = Depends(get_db)):
             detail="Email already registered",
         )
 
-    # First user ever → admin + owner; everyone else → user
+    # First user ever → admin + central admin; everyone else → user
     user_count = db.query(User).count()
     is_first_user = user_count == 0
     assigned_role = "admin" if is_first_user else "user"
@@ -78,6 +78,7 @@ def register(data: UserRegister, db: Session = Depends(get_db)):
         full_name=user.full_name,
         email=user.email,
         role=user.role,
+        is_central_admin=user.is_owner,
         is_owner=user.is_owner,
     )
 
@@ -99,6 +100,7 @@ def login(data: UserLogin, db: Session = Depends(get_db)):
         full_name=user.full_name,
         email=user.email,
         role=user.role,
+        is_central_admin=user.is_owner,
         is_owner=user.is_owner,
     )
 
@@ -142,13 +144,13 @@ def demote_user(
     current_user: User = Depends(get_current_user),
 ):
     if not current_user.is_owner:
-        raise HTTPException(status_code=403, detail="Only the owner can demote admins")
+        raise HTTPException(status_code=403, detail="Only the central admin can demote admins")
 
     target = db.query(User).filter(User.id == user_id).first()
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
     if target.is_owner:
-        raise HTTPException(status_code=400, detail="Cannot demote the owner")
+        raise HTTPException(status_code=400, detail="Cannot demote the central admin")
     if target.role != "admin":
         raise HTTPException(status_code=400, detail="User is not an admin")
 

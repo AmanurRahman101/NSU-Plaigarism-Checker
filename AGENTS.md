@@ -28,6 +28,9 @@
   - When dependencies are intentionally changed, commit both:
     - `frontend/package.json`
     - `frontend/package-lock.json`
+- Dataset customization (Check page):
+  - Admin Global and My Private datasets support per-file selection via "Customize".
+  - Unselected files remain in ChromaDB; only the similarity search filter excludes them.
 
 ## Testing instructions
 
@@ -42,7 +45,7 @@
 - End-to-end sanity after API changes:
   - Login/register works
   - Upload reference works
-  - Check flow works
+  - Check flow works (including dataset customization: select specific files per check)
   - History page loads saved reports
 - Fix errors before commit; do not defer known build/lint failures.
 

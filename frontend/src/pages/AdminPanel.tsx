@@ -48,7 +48,7 @@ const itemVariants = {
 
 export default function AdminPanel() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { isOwner } = useAuth();
+  const { isCentralAdmin } = useAuth();
   /* ── Reference state ─────────────────────────── */
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
@@ -67,18 +67,9 @@ export default function AdminPanel() {
   const [demoting, setDemoting] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
-  // #region agent log
-  useEffect(() => {
-    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-1',hypothesisId:'H1',location:'AdminPanel.tsx:activeTab-effect',message:'activeTab changed',data:{activeTab},timestamp:Date.now()})}).catch(()=>{});
-  }, [activeTab]);
-  // #endregion
-
   /* ── Fetch refs ──────────────────────────────── */
   const fetchRefs = useCallback(async () => {
     const shouldShowLoading = refs.length === 0;
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-6',hypothesisId:'H13',location:'AdminPanel.tsx:fetchRefs:start',message:'fetchRefs called',data:{activeTabSnapshot:activeTab,refsCount:refs.length,shouldShowLoading},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     setRefsLoading(shouldShowLoading);
     try {
       const { data } = await api.get<RefFile[]>("/references/global");
@@ -88,14 +79,11 @@ export default function AdminPanel() {
     } finally {
       setRefsLoading(false);
     }
-  }, [refs.length, activeTab]);
+  }, [refs.length]);
 
   /* ── Fetch users ─────────────────────────────── */
   const fetchUsers = useCallback(async () => {
     const shouldShowLoading = users.length === 0;
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-6',hypothesisId:'H13',location:'AdminPanel.tsx:fetchUsers:start',message:'fetchUsers called',data:{activeTabSnapshot:activeTab,usersCount:users.length,shouldShowLoading},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     setUsersLoading(shouldShowLoading);
     try {
       const { data } = await api.get<UserInfo[]>("/auth/users");
@@ -105,7 +93,7 @@ export default function AdminPanel() {
     } finally {
       setUsersLoading(false);
     }
-  }, [users.length, activeTab]);
+  }, [users.length]);
 
   /* Both tabs are always mounted (CSS show/hide), so load both on mount */
   useEffect(() => {
@@ -118,17 +106,8 @@ export default function AdminPanel() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // #region agent log
-  useEffect(() => {
-    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-2',hypothesisId:'H6',location:'AdminPanel.tsx:render-state-effect',message:'render state snapshot',data:{activeTab,showCorpus:activeTab==='corpus',showUsers:activeTab==='users',refsLoading,usersLoading,refsCount:refs.length,usersCount:users.length},timestamp:Date.now()})}).catch(()=>{});
-  }, [activeTab, refsLoading, usersLoading, refs.length, users.length]);
-  // #endregion
-
   useEffect(() => {
     const tab = searchParams.get("tab");
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-1',hypothesisId:'H2',location:'AdminPanel.tsx:searchParams-effect',message:'searchParams observed',data:{tabParam:tab,currentActiveTab:activeTab},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     if (tab === "users" || tab === "corpus") {
       setActiveTab(tab);
     }
@@ -200,7 +179,7 @@ export default function AdminPanel() {
     }
   };
 
-  /* ── User demote (owner only) ────────────────── */
+  /* ── User demote (central admin only) ────────── */
   const handleDemote = async (userId: number) => {
     setDemoting(userId);
     try {
@@ -436,7 +415,7 @@ export default function AdminPanel() {
                       How user/admin assignment works
                     </p>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1">
-                      New accounts are created from the Sign Up page as regular users. The very first account (owner) has full control and can both promote and demote users. Other admins can only promote users.
+                      New accounts are created from the Sign Up page as regular users. The first account is the central admin and can both promote and demote users. Other admins can only promote users.
                     </p>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
@@ -521,12 +500,12 @@ export default function AdminPanel() {
                               </p>
                               {user.role === "admin" && (
                                 <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-                                  user.is_owner
+                                  (user.is_central_admin ?? user.is_owner)
                                     ? "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400"
                                     : "bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400"
                                 }`}>
                                   <Crown className="w-3 h-3" />
-                                  {user.is_owner ? "Owner" : "Admin"}
+                                  {(user.is_central_admin ?? user.is_owner) ? "Central admin" : "Admin"}
                                 </span>
                               )}
                             </div>
@@ -561,7 +540,7 @@ export default function AdminPanel() {
                               )}
                             </motion.button>
                           )}
-                          {isOwner && user.role === "admin" && !user.is_owner && (
+                          {isCentralAdmin && user.role === "admin" && !(user.is_central_admin ?? user.is_owner) && (
                             <motion.button
                               onClick={() => handleDemote(user.id)}
                               disabled={demoting === user.id}
