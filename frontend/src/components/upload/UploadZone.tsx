@@ -1,6 +1,7 @@
 import { useCallback, useState, type DragEvent } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Upload, File, X, CheckCircle2 } from "lucide-react";
+import toast from "react-hot-toast";
+import { Upload, File, X, CheckCircle2, AlertCircle } from "lucide-react";
 
 interface Props {
   /** Called once per file. Works for both single and multi-file modes. */
@@ -23,20 +24,37 @@ export default function UploadZone({
   const [dragActive, setDragActive] = useState(false);
   const [recentFiles, setRecentFiles] = useState<{ name: string; size: number; status: "success" | "error" }[]>([]);
 
+  const MAX_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
+
   const handleFiles = useCallback(
     (fileList: FileList | null) => {
       if (!fileList) return;
       const count = multiple ? fileList.length : 1;
       const newFiles: { name: string; size: number; status: "success" | "error" }[] = [];
-      
+
       for (let i = 0; i < count; i++) {
         const f = fileList[i];
-        if (f) {
-          onFile(f);
-          newFiles.push({ name: f.name, size: f.size, status: "success" });
+        if (!f) continue;
+
+        const ext = f.name.split(".").pop()?.toLowerCase();
+        if (ext !== "pdf" || f.type !== "application/pdf") {
+          toast.error(`"${f.name}" is not a PDF file`, { icon: "🚫" });
+          newFiles.push({ name: f.name, size: f.size, status: "error" });
+          continue;
         }
+        if (f.size > MAX_SIZE_BYTES) {
+          toast.error(
+            `"${f.name}" exceeds the 20 MB limit (${(f.size / 1024 / 1024).toFixed(1)} MB)`,
+            { icon: "📦" }
+          );
+          newFiles.push({ name: f.name, size: f.size, status: "error" });
+          continue;
+        }
+
+        onFile(f);
+        newFiles.push({ name: f.name, size: f.size, status: "success" });
       }
-      
+
       if (newFiles.length > 0) {
         setRecentFiles(prev => [...newFiles, ...prev].slice(0, 5));
       }
@@ -121,7 +139,7 @@ export default function UploadZone({
           </motion.p>
           
           <p className="text-sm text-slate-400 dark:text-zinc-500 text-center">
-            Supports PDF files up to 50MB
+            PDF files only · max 20 MB
           </p>
 
           {/* File Type Icons */}
@@ -168,7 +186,11 @@ export default function UploadZone({
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 20 }}
                 transition={{ delay: index * 0.05 }}
-                className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-white/10 group"
+                className={`flex items-center gap-3 p-3 rounded-xl border group transition-colors ${
+                  file.status === "error"
+                    ? "bg-rose-50 dark:bg-rose-900/10 border-rose-200 dark:border-rose-800/40"
+                    : "bg-slate-50 dark:bg-zinc-800/50 border-slate-200 dark:border-white/10"
+                }`}
               >
                 <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center flex-shrink-0">
                   <File className="w-5 h-5 text-blue-600 dark:text-blue-400" />
@@ -182,7 +204,16 @@ export default function UploadZone({
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                  {file.status === "error" ? (
+                    <motion.div
+                      animate={{ x: [0, -5, 5, -4, 4, 0] }}
+                      transition={{ duration: 0.4 }}
+                    >
+                      <AlertCircle className="w-5 h-5 text-rose-500" />
+                    </motion.div>
+                  ) : (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                  )}
                   <motion.button
                     onClick={() => removeRecentFile(index)}
                     className="p-1.5 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"

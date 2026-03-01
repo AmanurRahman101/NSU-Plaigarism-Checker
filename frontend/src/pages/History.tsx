@@ -14,6 +14,7 @@ import {
 import api from "../api/client";
 import ReportViewer from "../components/report/ReportViewer";
 import type { CheckHistoryItem, CheckHistoryDetail } from "../types";
+import { SkeletonHistoryCard, SkeletonStatCard } from "../components/ui/SkeletonCard";
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -147,13 +148,26 @@ export default function History() {
         </motion.div>
 
         {/* Stats */}
-        <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {[
-            { label: "Total Checks", value: items.length, color: "blue" },
-            { label: "This Week", value: items.filter(i => new Date(i.created_at) > new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)).length, color: "purple" },
-            { label: "Flagged", value: items.filter(i => i.total_flagged > 0).length, color: "amber" },
-            { label: "Clean", value: items.filter(i => i.total_flagged === 0).length, color: "emerald" },
-          ].map((stat, index) => (
+        <motion.div variants={itemVariants}>
+          {loading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <SkeletonStatCard key={i} delay={i * 0.05} />
+              ))}
+            </div>
+          ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          {(() => {
+            const now = new Date();
+            const curMonth = now.getMonth();
+            const curYear = now.getFullYear();
+            return [
+              { label: "Total Checks", value: items.length, color: "blue" },
+              { label: "This Month", value: items.filter(i => { const d = new Date(i.created_at); return d.getMonth() === curMonth && d.getFullYear() === curYear; }).length, color: "purple" },
+              { label: "Flagged", value: items.filter(i => i.total_flagged > 0).length, color: "amber" },
+              { label: "Clean", value: items.filter(i => i.total_flagged === 0).length, color: "emerald" },
+            ];
+          })().map((stat, index) => (
             <motion.div
               key={stat.label}
               className="glass rounded-2xl p-4"
@@ -166,14 +180,16 @@ export default function History() {
               <p className="text-sm text-slate-500 dark:text-zinc-400">{stat.label}</p>
             </motion.div>
           ))}
+          </div>
+          )}
         </motion.div>
 
         {/* History List */}
         <motion.div variants={itemVariants} className="glass rounded-2xl overflow-hidden">
           {loading ? (
-            <div className="p-6 space-y-3">
-              {[...Array(5)].map((_, i) => (
-                <div key={i} className="h-20 bg-slate-100 dark:bg-zinc-800 rounded-xl shimmer" />
+            <div className="p-4 space-y-3">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <SkeletonHistoryCard key={i} delay={i * 0.06} />
               ))}
             </div>
           ) : filteredItems.length === 0 ? (

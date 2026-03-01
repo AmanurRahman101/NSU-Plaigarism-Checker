@@ -1,9 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { FileSearch, AlertCircle, CheckCircle2, Sparkles, ArrowRight, FileText, Shield } from "lucide-react";
 import api from "../api/client";
-import type { PlagiarismReport } from "../types";
+import type { PlagiarismReport, RefFile } from "../types";
 import UploadZone from "../components/upload/UploadZone";
 import DatasetToggles from "../components/upload/DatasetToggles";
 import ReportViewer from "../components/report/ReportViewer";
@@ -16,6 +16,85 @@ const PROGRESS_STEPS = [
   { icon: Sparkles, label: "Generating AI explanations..." },
   { icon: CheckCircle2, label: "Compiling final report..." },
 ];
+
+function AIProgressTimeline({
+  steps,
+  currentStep,
+}: {
+  steps: typeof PROGRESS_STEPS;
+  currentStep: number;
+}) {
+  return (
+    <div className="relative py-2">
+      {/* Animated vertical rail */}
+      <motion.div
+        className="absolute left-[19px] top-7 bottom-7 w-px bg-gradient-to-b from-blue-500 via-blue-400 to-transparent origin-top"
+        initial={{ scaleY: 0 }}
+        animate={{ scaleY: currentStep > 0 ? currentStep / (steps.length - 1) : 0 }}
+        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+      />
+
+      <div className="space-y-1">
+        {steps.map((step, i) => {
+          const Icon = step.icon;
+          const done = i < currentStep;
+          const active = i === currentStep;
+
+          return (
+            <motion.div
+              key={i}
+              className="relative flex items-center gap-4 py-2"
+              initial={{ opacity: 0, x: -12 }}
+              animate={{ opacity: i <= currentStep ? 1 : 0.3, x: 0 }}
+              transition={{ delay: i * 0.08, duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <motion.div
+                className={`relative z-10 w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 border-2 transition-colors ${
+                  done
+                    ? "bg-blue-500 border-blue-500 shadow-[0_0_14px_rgba(59,130,246,0.45)]"
+                    : active
+                    ? "bg-blue-50 dark:bg-blue-900/40 border-blue-400 dark:border-blue-500"
+                    : "bg-slate-100 dark:bg-zinc-800 border-slate-200 dark:border-white/10"
+                }`}
+                animate={active ? { scale: [1, 1.08, 1] } : { scale: 1 }}
+                transition={{ duration: 1.4, repeat: active ? Infinity : 0, ease: "easeInOut" }}
+              >
+                {done ? (
+                  <CheckCircle2 className="w-5 h-5 text-white" />
+                ) : (
+                  <Icon className={`w-5 h-5 ${active ? "text-blue-500 dark:text-blue-400" : "text-slate-400 dark:text-zinc-500"}`} />
+                )}
+              </motion.div>
+
+              <div className="flex-1">
+                <p
+                  className={`text-sm font-medium leading-tight transition-colors duration-300 ${
+                    done
+                      ? "text-slate-600 dark:text-zinc-400"
+                      : active
+                      ? "text-blue-600 dark:text-blue-400"
+                      : "text-slate-400 dark:text-zinc-500"
+                  }`}
+                >
+                  {step.label}
+                </p>
+                {done && (
+                  <motion.p
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="text-xs text-emerald-500 mt-0.5"
+                  >
+                    ✓ Done
+                  </motion.p>
+                )}
+              </div>
+            </motion.div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -48,6 +127,46 @@ export default function CheckPage() {
   const [error, setError] = useState("");
   const [progressStep, setProgressStep] = useState(0);
 
+  // ── Per-file selection state ──────────────────────────────────
+  const [adminFiles, setAdminFiles] = useState<RefFile[]>([]);
+  const [privateFiles, setPrivateFiles] = useState<RefFile[]>([]);
+  const [adminFilesLoading, setAdminFilesLoading] = useState(false);
+  const [privateFilesLoading, setPrivateFilesLoading] = useState(false);
+  const [selectedAdminFiles, setSelectedAdminFiles] = useState<string[]>([]);
+  const [selectedPrivateFiles, setSelectedPrivateFiles] = useState<string[]>([]);
+
+  // Fetch file lists on mount
+  const fetchAdminFiles = useCallback(async () => {
+    setAdminFilesLoading(true);
+    try {
+      const { data } = await api.get<RefFile[]>("/references/global");
+      setAdminFiles(data);
+      setSelectedAdminFiles(data.map((f) => f.filename));
+    } catch {
+      /* ignore – empty list is fine */
+    } finally {
+      setAdminFilesLoading(false);
+    }
+  }, []);
+
+  const fetchPrivateFiles = useCallback(async () => {
+    setPrivateFilesLoading(true);
+    try {
+      const { data } = await api.get<RefFile[]>("/references/mine");
+      setPrivateFiles(data);
+      setSelectedPrivateFiles(data.map((f) => f.filename));
+    } catch {
+      /* ignore */
+    } finally {
+      setPrivateFilesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAdminFiles();
+    fetchPrivateFiles();
+  }, [fetchAdminFiles, fetchPrivateFiles]);
+
   // Cycle through progress steps while loading
   useEffect(() => {
     if (!loading) {
@@ -64,18 +183,37 @@ export default function CheckPage() {
 
   const handleCheck = async () => {
     if (!file) return;
-    if (!checkAdmin && !checkPrivate) {
-      setError("Select at least one dataset to check against.");
-      return;
-    }
     setError("");
     setLoading(true);
     setReport(null);
 
+    // If a dataset is enabled but ALL its files are selected, send empty
+    // array so the backend uses the faster owner-only filter.
+    const adminFilesToSend =
+      checkAdmin && selectedAdminFiles.length > 0 && selectedAdminFiles.length < adminFiles.length
+        ? selectedAdminFiles
+        : [];
+    const privateFilesToSend =
+      checkPrivate && selectedPrivateFiles.length > 0 && selectedPrivateFiles.length < privateFiles.length
+        ? selectedPrivateFiles
+        : [];
+
+    // If a dataset is toggled on but user explicitly deselected every file, treat it as off
+    const effectiveAdmin = checkAdmin && selectedAdminFiles.length > 0;
+    const effectivePrivate = checkPrivate && selectedPrivateFiles.length > 0;
+
+    if (!effectiveAdmin && !effectivePrivate) {
+      setError("Select at least one file from a dataset to check against.");
+      setLoading(false);
+      return;
+    }
+
     const form = new FormData();
     form.append("file", file);
-    form.append("check_admin", String(checkAdmin));
-    form.append("check_private", String(checkPrivate));
+    form.append("check_admin", String(effectiveAdmin));
+    form.append("check_private", String(effectivePrivate));
+    form.append("admin_files", JSON.stringify(adminFilesToSend));
+    form.append("private_files", JSON.stringify(privateFilesToSend));
 
     try {
       const { data } = await api.post<PlagiarismReport>("/check/", form);
@@ -156,6 +294,14 @@ export default function CheckPage() {
               checkPrivate={checkPrivate}
               onToggleAdmin={setCheckAdmin}
               onTogglePrivate={setCheckPrivate}
+              adminFiles={adminFiles}
+              privateFiles={privateFiles}
+              adminFilesLoading={adminFilesLoading}
+              privateFilesLoading={privateFilesLoading}
+              selectedAdminFiles={selectedAdminFiles}
+              selectedPrivateFiles={selectedPrivateFiles}
+              onSelectedAdminFilesChange={setSelectedAdminFiles}
+              onSelectedPrivateFilesChange={setSelectedPrivateFiles}
             />
           </div>
 
@@ -227,52 +373,7 @@ export default function CheckPage() {
               <h3 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 mb-6">
                 Analysis in Progress
               </h3>
-              <div className="space-y-4">
-                {PROGRESS_STEPS.map((step, idx) => {
-                  const Icon = step.icon;
-                  const isCompleted = idx < progressStep;
-                  const isActive = idx === progressStep;
-                  
-                  return (
-                    <motion.div
-                      key={idx}
-                      initial={{ opacity: 0, x: -20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: idx * 0.1 }}
-                      className="flex items-center gap-4"
-                    >
-                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-300 ${
-                        isCompleted
-                          ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400"
-                          : isActive
-                            ? "bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400"
-                            : "bg-slate-100 dark:bg-zinc-800 text-slate-400 dark:text-zinc-500"
-                      }`}>
-                        {isCompleted ? (
-                          <CheckCircle2 className="w-5 h-5" />
-                        ) : isActive ? (
-                          <motion.div
-                            className="w-5 h-5 border-2 border-current border-t-transparent rounded-full"
-                            animate={{ rotate: 360 }}
-                            transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                          />
-                        ) : (
-                          <Icon className="w-5 h-5" />
-                        )}
-                      </div>
-                      <span className={`text-sm font-medium transition-all duration-300 ${
-                        isCompleted
-                          ? "text-emerald-600 dark:text-emerald-400 line-through opacity-60"
-                          : isActive
-                            ? "text-blue-600 dark:text-blue-400"
-                            : "text-slate-400 dark:text-zinc-500"
-                      }`}>
-                        {step.label}
-                      </span>
-                    </motion.div>
-                  );
-                })}
-              </div>
+              <AIProgressTimeline steps={PROGRESS_STEPS} currentStep={progressStep} />
               <p className="mt-6 text-xs text-slate-400 text-center">
                 This may take a few minutes depending on document length and complexity.
               </p>

@@ -21,7 +21,7 @@ export default function SourcePane({ match }: Props) {
   };
 
   return (
-    <div className="p-5 space-y-4 overflow-y-auto h-full">
+    <div className="p-5 space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
         <span

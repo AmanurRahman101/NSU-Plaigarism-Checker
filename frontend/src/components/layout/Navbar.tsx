@@ -156,7 +156,7 @@ export default function Navbar() {
                       <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-sm font-semibold">
                         {fullName?.charAt(0).toUpperCase() || "U"}
                       </div>
-                      <span className="text-sm font-medium text-slate-700 dark:text-zinc-300 max-w-[120px] truncate">
+                      <span className="text-sm font-medium text-slate-700 dark:text-zinc-300 max-w-[200px] truncate">
                         {fullName}
                       </span>
                       <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${userMenuOpen ? "rotate-180" : ""}`} />

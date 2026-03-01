@@ -1,6 +1,6 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 # ── Auth ──────────────────────────────────────────────────────────
@@ -25,6 +25,7 @@ class TokenResponse(BaseModel):
     full_name: str
     email: str
     role: str
+    is_owner: bool = False
 
 
 class UserInfo(BaseModel):
@@ -33,7 +34,15 @@ class UserInfo(BaseModel):
     full_name: str
     email: str
     role: str
+    is_owner: bool = False
     created_at: Optional[datetime] = None
+
+    @field_validator("created_at", mode="before")
+    @classmethod
+    def _ensure_utc(cls, v: datetime | None) -> datetime | None:
+        if isinstance(v, datetime) and v.tzinfo is None:
+            return v.replace(tzinfo=timezone.utc)
+        return v
 
     class Config:
         from_attributes = True
@@ -80,6 +89,13 @@ class CheckHistoryItem(BaseModel):
     total_flagged: int
     created_at: datetime
 
+    @field_validator("created_at", mode="before")
+    @classmethod
+    def _ensure_utc(cls, v: datetime) -> datetime:
+        if isinstance(v, datetime) and v.tzinfo is None:
+            return v.replace(tzinfo=timezone.utc)
+        return v
+
     class Config:
         from_attributes = True
 
@@ -93,6 +109,13 @@ class CheckHistoryDetail(BaseModel):
     total_flagged: int
     report_json: str
     created_at: datetime
+
+    @field_validator("created_at", mode="before")
+    @classmethod
+    def _ensure_utc(cls, v: datetime) -> datetime:
+        if isinstance(v, datetime) and v.tzinfo is None:
+            return v.replace(tzinfo=timezone.utc)
+        return v
 
     class Config:
         from_attributes = True

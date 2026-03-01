@@ -8,11 +8,13 @@ import {
   Users, 
   Database, 
   Crown, 
+  ShieldOff,
   FileText, 
   X,
   Search
 } from "lucide-react";
 import api from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import UploadZone from "../components/upload/UploadZone";
 import ConfirmModal from "../components/ui/ConfirmModal";
 import type { UploadResponse, UserInfo } from "../types";
@@ -46,6 +48,7 @@ const itemVariants = {
 
 export default function AdminPanel() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { isOwner } = useAuth();
   /* ── Reference state ─────────────────────────── */
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
@@ -61,6 +64,7 @@ export default function AdminPanel() {
   const [users, setUsers] = useState<UserInfo[]>([]);
   const [usersLoading, setUsersLoading] = useState(true);
   const [promoting, setPromoting] = useState<number | null>(null);
+  const [demoting, setDemoting] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
   // #region agent log
@@ -196,6 +200,20 @@ export default function AdminPanel() {
     }
   };
 
+  /* ── User demote (owner only) ────────────────── */
+  const handleDemote = async (userId: number) => {
+    setDemoting(userId);
+    try {
+      await api.post(`/auth/demote?user_id=${userId}`);
+      toast.success("Admin demoted to user.");
+      fetchUsers();
+    } catch {
+      toast.error("Failed to demote admin.");
+    } finally {
+      setDemoting(null);
+    }
+  };
+
   const filteredUsers = users.filter(u => 
     u.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     u.nsu_id.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -211,12 +229,6 @@ export default function AdminPanel() {
   };
 
   const handleTabChange = (tab: "corpus" | "users") => {
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-1',hypothesisId:'H1',location:'AdminPanel.tsx:handleTabChange',message:'tab button clicked',data:{targetTab:tab,activeTabBefore:setActiveTab ? activeTab : 'unknown',search:searchParams.toString()},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-5',hypothesisId:'H12',location:'AdminPanel.tsx:handleTabChange:spa',message:'switching tab without hard reload',data:{tab,currentPath:window.location.pathname,currentSearch:window.location.search},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     setActiveTab(tab);
     const next = new URLSearchParams(searchParams);
     next.set("tab", tab);
@@ -424,7 +436,7 @@ export default function AdminPanel() {
                       How user/admin assignment works
                     </p>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1">
-                      New accounts are created from the Sign Up page as regular users. The very first account in a fresh database is auto-assigned as admin. Existing admins can promote any user to admin from this list.
+                      New accounts are created from the Sign Up page as regular users. The very first account (owner) has full control and can both promote and demote users. Other admins can only promote users.
                     </p>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
@@ -508,9 +520,13 @@ export default function AdminPanel() {
                                 {user.full_name}
                               </p>
                               {user.role === "admin" && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400 text-xs font-medium">
+                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
+                                  user.is_owner
+                                    ? "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400"
+                                    : "bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400"
+                                }`}>
                                   <Crown className="w-3 h-3" />
-                                  Admin
+                                  {user.is_owner ? "Owner" : "Admin"}
                                 </span>
                               )}
                             </div>
@@ -541,6 +557,28 @@ export default function AdminPanel() {
                                 <>
                                   <Crown className="w-4 h-4" />
                                   Promote
+                                </>
+                              )}
+                            </motion.button>
+                          )}
+                          {isOwner && user.role === "admin" && !user.is_owner && (
+                            <motion.button
+                              onClick={() => handleDemote(user.id)}
+                              disabled={demoting === user.id}
+                              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 font-medium text-sm transition-colors disabled:opacity-50"
+                              whileHover={{ scale: 1.02 }}
+                              whileTap={{ scale: 0.98 }}
+                            >
+                              {demoting === user.id ? (
+                                <motion.div
+                                  className="w-4 h-4 border-2 border-red-500/30 border-t-red-500 rounded-full"
+                                  animate={{ rotate: 360 }}
+                                  transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                                />
+                              ) : (
+                                <>
+                                  <ShieldOff className="w-4 h-4" />
+                                  Demote
                                 </>
                               )}
                             </motion.button>

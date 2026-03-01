@@ -18,6 +18,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import api from "../api/client";
 import type { CheckHistoryItem } from "../types";
+import { SkeletonStatBar, SkeletonHistoryRow } from "../components/ui/SkeletonCard";
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -43,13 +44,13 @@ const itemVariants = {
 
 export default function Dashboard() {
   const { fullName, isAdmin } = useAuth();
-  const [recentChecks, setRecentChecks] = useState<CheckHistoryItem[]>([]);
+  const [allChecks, setAllChecks] = useState<CheckHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     api
       .get<CheckHistoryItem[]>("/check/history")
-      .then(({ data }) => setRecentChecks(data.slice(0, 5)))
+      .then(({ data }) => setAllChecks(data))
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
@@ -112,13 +113,20 @@ export default function Dashboard() {
   ];
 
   // Calculate stats
-  const totalChecks = recentChecks.length;
-  const thisMonthChecks = recentChecks.filter(c => new Date(c.created_at).getMonth() === new Date().getMonth()).length;
-  const cleanDocs = recentChecks.filter(c => c.overall_plagiarism_percent === 0).length;
-  const flaggedDocs = recentChecks.filter(c => c.overall_plagiarism_percent > 0).length;
+  const totalChecks = allChecks.length;
+  const currentMonth = new Date().getMonth();
+  const currentYear = new Date().getFullYear();
+  const thisMonthChecks = allChecks.filter(c => {
+    const d = new Date(c.created_at);
+    return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+  }).length;
+  const cleanDocs = allChecks.filter(c => c.overall_plagiarism_percent === 0).length;
+  const flaggedDocs = allChecks.filter(c => c.overall_plagiarism_percent > 0).length;
   const avgScore = totalChecks > 0 
-    ? Math.round(recentChecks.reduce((a, b) => a + b.overall_plagiarism_percent, 0) / totalChecks) 
+    ? Math.round(allChecks.reduce((a, b) => a + b.overall_plagiarism_percent, 0) / totalChecks) 
     : 0;
+
+  const recentChecks = allChecks.slice(0, 5);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -201,10 +209,9 @@ export default function Dashboard() {
         </motion.div>
 
         {/* Compact Stats Bar */}
-        <motion.div 
-          variants={itemVariants}
-          className="glass rounded-xl px-3 sm:px-4 py-3"
-        >
+        <motion.div variants={itemVariants}>
+          {loading ? <SkeletonStatBar /> : (
+          <div className="glass rounded-xl px-3 sm:px-4 py-3">
           <div className="flex items-center justify-between gap-2 sm:gap-4">
             {/* Total Checks */}
             <div className="flex items-center gap-1.5 sm:gap-2">
@@ -269,10 +276,24 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
+          </div>
+          )}
         </motion.div>
 
         {/* Recent Checks */}
-        {recentChecks.length > 0 && (
+        {loading && (
+          <motion.div variants={itemVariants}>
+            <div className="flex items-center justify-between mb-3">
+              <div className="skeleton h-5 w-32 rounded" />
+            </div>
+            <div className="glass rounded-2xl overflow-hidden divide-y divide-slate-200 dark:divide-white/10">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <SkeletonHistoryRow key={i} delay={i * 0.06} />
+              ))}
+            </div>
+          </motion.div>
+        )}
+        {!loading && recentChecks.length > 0 && (
           <motion.div variants={itemVariants}>
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg font-bold text-slate-800 dark:text-zinc-100">Recent Checks</h2>

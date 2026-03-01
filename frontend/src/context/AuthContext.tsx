@@ -12,6 +12,7 @@ interface AuthContextValue extends AuthState {
   logout: () => void;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  isOwner: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -26,7 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         /* ignore */
       }
     }
-    return { token: null, userId: null, nsuId: null, fullName: null, email: null, role: null };
+    return { token: null, userId: null, nsuId: null, fullName: null, email: null, role: null, isOwner: false };
   });
 
   useEffect(() => {
@@ -47,11 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       fullName: data.full_name,
       email: data.email,
       role: data.role,
+      isOwner: data.is_owner,
     });
   };
 
   const logout = () => {
-    setAuth({ token: null, userId: null, nsuId: null, fullName: null, email: null, role: null });
+    setAuth({ token: null, userId: null, nsuId: null, fullName: null, email: null, role: null, isOwner: false });
   };
 
   return (
@@ -62,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout,
         isAuthenticated: !!auth.token,
         isAdmin: auth.role === "admin",
+        isOwner: auth.isOwner,
       }}
     >
       {children}
