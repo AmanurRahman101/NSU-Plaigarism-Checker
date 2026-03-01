@@ -25,6 +25,7 @@ class TokenResponse(BaseModel):
     full_name: str
     email: str
     role: str
+    is_central_admin: bool = False
     is_owner: bool = False
 
 

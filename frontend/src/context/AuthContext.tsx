@@ -12,7 +12,7 @@ interface AuthContextValue extends AuthState {
   logout: () => void;
   isAuthenticated: boolean;
   isAdmin: boolean;
-  isOwner: boolean;
+  isCentralAdmin: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -22,12 +22,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const stored = localStorage.getItem("user");
     if (stored) {
       try {
-        return JSON.parse(stored) as AuthState;
+        // legacy storage may still have `isOwner` or `is_owner`
+        const parsed = JSON.parse(stored) as any;
+        if (parsed.isOwner && !parsed.isCentralAdmin) {
+          parsed.isCentralAdmin = parsed.isOwner;
+        }
+        if (parsed.is_owner && !parsed.isCentralAdmin) {
+          parsed.isCentralAdmin = parsed.is_owner;
+        }
+        return parsed as AuthState;
       } catch {
         /* ignore */
       }
     }
-    return { token: null, userId: null, nsuId: null, fullName: null, email: null, role: null, isOwner: false };
+    return { token: null, userId: null, nsuId: null, fullName: null, email: null, role: null, isCentralAdmin: false };
   });
 
   useEffect(() => {
@@ -48,12 +56,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       fullName: data.full_name,
       email: data.email,
       role: data.role,
-      isOwner: data.is_owner,
+      // backend still sends `is_owner` for now; map it to central admin flag
+      isCentralAdmin: data.is_central_admin ?? data.is_owner ?? false,
     });
   };
 
   const logout = () => {
-    setAuth({ token: null, userId: null, nsuId: null, fullName: null, email: null, role: null, isOwner: false });
+    setAuth({ token: null, userId: null, nsuId: null, fullName: null, email: null, role: null, isCentralAdmin: false });
   };
 
   return (
@@ -64,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout,
         isAuthenticated: !!auth.token,
         isAdmin: auth.role === "admin",
-        isOwner: auth.isOwner,
+        isCentralAdmin: auth.isCentralAdmin,
       }}
     >
       {children}

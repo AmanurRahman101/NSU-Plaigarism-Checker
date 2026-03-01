@@ -46,7 +46,10 @@ export interface TokenResponse {
   full_name: string;
   email: string;
   role: string;
-  is_owner: boolean;
+  // formerly `is_owner`; now represents a central/campus‑wide administrator
+  is_central_admin: boolean;
+  // keep the old field optionally for backwards compatibility
+  is_owner?: boolean;
 }
 
 export interface AuthState {
@@ -56,7 +59,7 @@ export interface AuthState {
   fullName: string | null;
   email: string | null;
   role: string | null;
-  isOwner: boolean;
+  isCentralAdmin: boolean;
 }
 
 // ── Check History ────────────────────────────────────────────────
@@ -98,5 +101,6 @@ export interface UserInfo {
   email: string;
   role: string;
   is_owner: boolean;
+  is_central_admin?: boolean;
   created_at: string;
 }
