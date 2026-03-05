@@ -56,7 +56,7 @@ export default function SummaryBanner({ report }: Props) {
   const StatusIcon = config.icon;
 
   return (
-    <motion.div 
+    <motion.div
       className="glass rounded-2xl p-6 shadow-lg"
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
@@ -79,7 +79,7 @@ export default function SummaryBanner({ report }: Props) {
         </div>
 
         <div className="flex items-center gap-3">
-          <motion.div 
+          <motion.div
             className={`px-4 py-2 rounded-xl ${config.badgeBg} flex items-center gap-2`}
             initial={{ scale: 0.9, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}

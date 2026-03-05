@@ -114,7 +114,34 @@ def list_users(
 ):
     if current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin only")
-    return db.query(User).order_by(User.created_at).all()
+    users = db.query(User).order_by(User.created_at).all()
+    return [
+        UserInfo(
+            id=user.id,
+            nsu_id=user.nsu_id,
+            full_name=user.full_name,
+            email=user.email,
+            role=user.role,
+            is_central_admin=user.is_owner,
+            is_owner=user.is_owner,
+            created_at=user.created_at,
+        )
+        for user in users
+    ]
+
+
+@router.get("/me", response_model=UserInfo)
+def me(current_user: User = Depends(get_current_user)):
+    return UserInfo(
+        id=current_user.id,
+        nsu_id=current_user.nsu_id,
+        full_name=current_user.full_name,
+        email=current_user.email,
+        role=current_user.role,
+        is_central_admin=current_user.is_owner,
+        is_owner=current_user.is_owner,
+        created_at=current_user.created_at,
+    )
 
 
 @router.post("/promote")

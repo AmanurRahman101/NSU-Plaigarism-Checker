@@ -35,6 +35,7 @@ class UserInfo(BaseModel):
     full_name: str
     email: str
     role: str
+    is_central_admin: bool = False
     is_owner: bool = False
     created_at: Optional[datetime] = None
 

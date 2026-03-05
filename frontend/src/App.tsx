@@ -22,49 +22,49 @@ export default function App() {
             <Navbar />
             <main className="flex-1">
               <ErrorBoundary label="Page failed to load">
-              <Routes>
-                <Route path="/login" element={<Login />} />
-                <Route
-                  path="/"
-                  element={
-                    <ProtectedRoute>
-                      <Dashboard />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/check"
-                  element={
-                    <ProtectedRoute>
-                      <CheckPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/my-references"
-                  element={
-                    <ProtectedRoute>
-                      <MyReferences />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/history"
-                  element={
-                    <ProtectedRoute>
-                      <History />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/admin"
-                  element={
-                    <ProtectedRoute adminOnly>
-                      <AdminPanel />
-                    </ProtectedRoute>
-                  }
-                />
-              </Routes>
+                <Routes>
+                  <Route path="/login" element={<Login />} />
+                  <Route
+                    path="/"
+                    element={
+                      <ProtectedRoute>
+                        <Dashboard />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/check"
+                    element={
+                      <ProtectedRoute>
+                        <CheckPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/my-references"
+                    element={
+                      <ProtectedRoute>
+                        <MyReferences />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/history"
+                    element={
+                      <ProtectedRoute>
+                        <History />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/admin"
+                    element={
+                      <ProtectedRoute adminOnly>
+                        <AdminPanel />
+                      </ProtectedRoute>
+                    }
+                  />
+                </Routes>
               </ErrorBoundary>
             </main>
             <Footer />
