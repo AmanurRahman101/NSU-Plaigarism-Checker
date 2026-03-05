@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  FileText,
-  Clock,
-  ChevronRight,
-  AlertTriangle,
-  CheckCircle2,
+import { 
+  FileText, 
+  Clock, 
+  ChevronRight, 
+  AlertTriangle, 
+  CheckCircle2, 
   AlertCircle,
   Search,
   X,
@@ -49,7 +49,7 @@ export default function History() {
     api
       .get<CheckHistoryItem[]>("/check/history")
       .then(({ data }) => setItems(data))
-      .catch(() => { })
+      .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
 
@@ -104,7 +104,7 @@ export default function History() {
     const date = new Date(dateStr);
     const now = new Date();
     const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
-
+    
     if (diffDays === 0) {
       return "Today, " + date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
     } else if (diffDays === 1) {
@@ -156,31 +156,31 @@ export default function History() {
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              {(() => {
-                const now = new Date();
-                const curMonth = now.getMonth();
-                const curYear = now.getFullYear();
-                return [
-                  { label: "Total Checks", value: items.length, color: "blue" },
-                  { label: "This Month", value: items.filter(i => { const d = new Date(i.created_at); return d.getMonth() === curMonth && d.getFullYear() === curYear; }).length, color: "purple" },
-                  { label: "Flagged", value: items.filter(i => i.total_flagged > 0).length, color: "amber" },
-                  { label: "Clean", value: items.filter(i => i.total_flagged === 0).length, color: "emerald" },
-                ];
-              })().map((stat, index) => (
-                <motion.div
-                  key={stat.label}
-                  className="glass rounded-2xl p-4"
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.1 + index * 0.05 }}
-                  whileHover={{ y: -2 }}
-                >
-                  <p className="text-2xl font-bold text-slate-800 dark:text-zinc-100">{stat.value}</p>
-                  <p className="text-sm text-slate-500 dark:text-zinc-400">{stat.label}</p>
-                </motion.div>
-              ))}
-            </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          {(() => {
+            const now = new Date();
+            const curMonth = now.getMonth();
+            const curYear = now.getFullYear();
+            return [
+              { label: "Total Checks", value: items.length, color: "blue" },
+              { label: "This Month", value: items.filter(i => { const d = new Date(i.created_at); return d.getMonth() === curMonth && d.getFullYear() === curYear; }).length, color: "purple" },
+              { label: "Flagged", value: items.filter(i => i.total_flagged > 0).length, color: "amber" },
+              { label: "Clean", value: items.filter(i => i.total_flagged === 0).length, color: "emerald" },
+            ];
+          })().map((stat, index) => (
+            <motion.div
+              key={stat.label}
+              className="glass rounded-2xl p-4"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.1 + index * 0.05 }}
+              whileHover={{ y: -2 }}
+            >
+              <p className="text-2xl font-bold text-slate-800 dark:text-zinc-100">{stat.value}</p>
+              <p className="text-sm text-slate-500 dark:text-zinc-400">{stat.label}</p>
+            </motion.div>
+          ))}
+          </div>
           )}
         </motion.div>
 
@@ -201,8 +201,8 @@ export default function History() {
                 {searchQuery ? "No matches found" : "No checks yet"}
               </h3>
               <p className="text-slate-500 dark:text-zinc-400 max-w-md mx-auto">
-                {searchQuery
-                  ? "Try adjusting your search terms."
+                {searchQuery 
+                  ? "Try adjusting your search terms." 
                   : "Upload a document to check for plagiarism and see your results here."}
               </p>
             </div>
@@ -211,7 +211,7 @@ export default function History() {
               {filteredItems.map((item, index) => {
                 const status = getStatusConfig(item.overall_plagiarism_percent);
                 const StatusIcon = status.icon;
-
+                
                 return (
                   <motion.div
                     key={item.id}
@@ -302,7 +302,7 @@ export default function History() {
                       <X className="w-5 h-5 text-slate-500" />
                     </button>
                   </div>
-
+                  
                   {/* Modal Content */}
                   <div className="flex-1 overflow-auto p-4 sm:p-6">
                     <ReportViewer report={JSON.parse(activeReport.report_json)} />

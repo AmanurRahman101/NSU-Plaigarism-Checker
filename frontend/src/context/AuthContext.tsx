@@ -6,7 +6,6 @@ import {
   type ReactNode,
 } from "react";
 import type { AuthState, TokenResponse } from "../types";
-import api from "../api/client";
 
 interface AuthContextValue extends AuthState {
   login: (data: TokenResponse) => void;
@@ -48,48 +47,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem("user");
     }
   }, [auth]);
-
-  useEffect(() => {
-    if (!auth.token) return;
-
-    let cancelled = false;
-
-    const syncAuthFromServer = async () => {
-      try {
-        const { data } = await api.get<{ role: string; is_central_admin?: boolean; is_owner?: boolean }>("/auth/me");
-        if (cancelled) return;
-
-        setAuth((prev) => {
-          const nextCentralAdmin = data.is_central_admin ?? data.is_owner ?? false;
-          if (prev.role === data.role && prev.isCentralAdmin === nextCentralAdmin) {
-            return prev;
-          }
-          return {
-            ...prev,
-            role: data.role,
-            isCentralAdmin: nextCentralAdmin,
-          };
-        });
-      } catch {
-        // keep local auth if sync fails
-      }
-    };
-
-    syncAuthFromServer();
-
-    const handleFocus = () => {
-      syncAuthFromServer();
-    };
-    window.addEventListener("focus", handleFocus);
-
-    const intervalId = window.setInterval(syncAuthFromServer, 30000);
-
-    return () => {
-      cancelled = true;
-      window.removeEventListener("focus", handleFocus);
-      window.clearInterval(intervalId);
-    };
-  }, [auth.token]);
 
   const login = (data: TokenResponse) => {
     setAuth({
