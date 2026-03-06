@@ -1,159 +1,165 @@
 import { motion } from "framer-motion";
-import { FileText, AlertTriangle, CheckCircle2, AlertCircle } from "lucide-react";
 import type { PlagiarismReport } from "../../types";
 
 interface Props {
   report: PlagiarismReport;
+  totalSources: number;
 }
 
-export default function SummaryBanner({ report }: Props) {
+/* ── SVG Donut Chart ──────────────────────────────────────────── */
+function DonutChart({
+  percent,
+  size = 130,
+  strokeWidth = 12,
+}: {
+  percent: number;
+  size?: number;
+  strokeWidth?: number;
+}) {
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (percent / 100) * circumference;
+  const center = size / 2;
+
+  const getColor = (pct: number) => {
+    if (pct >= 50) return { stroke: "#ef4444", trail: "rgba(239,68,68,0.12)" };
+    if (pct >= 25) return { stroke: "#f59e0b", trail: "rgba(245,158,11,0.12)" };
+    if (pct > 0)   return { stroke: "#3b82f6", trail: "rgba(59,130,246,0.12)" };
+    return { stroke: "#10b981", trail: "rgba(16,185,129,0.12)" };
+  };
+
+  const colors = getColor(percent);
+
+  return (
+    <div className="relative flex-shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="transform -rotate-90">
+        <circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="none"
+          stroke={colors.trail}
+          strokeWidth={strokeWidth}
+        />
+        <motion.circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="none"
+          stroke={colors.stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          initial={{ strokeDashoffset: circumference }}
+          animate={{ strokeDashoffset: offset }}
+          transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1], delay: 0.3 }}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <motion.span
+          className="text-3xl font-bold text-slate-800 dark:text-zinc-100"
+          initial={{ scale: 0.5, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ delay: 0.5, type: "spring", stiffness: 200 }}
+        >
+          {percent}%
+        </motion.span>
+        <span className="text-[10px] uppercase tracking-widest text-slate-500 dark:text-zinc-400 font-semibold">
+          similarity
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export default function SummaryBanner({ report, totalSources }: Props) {
   const pct = report.overall_plagiarism_percent;
 
-  const getStatusConfig = () => {
-    if (pct >= 50) {
-      return {
-        barColor: "from-red-500 to-red-600",
-        bgColor: "bg-red-50 dark:bg-red-900/20",
-        textColor: "text-red-700 dark:text-red-400",
-        badgeBg: "bg-red-100 dark:bg-red-900/30",
-        badgeText: "High Plagiarism",
-        icon: AlertTriangle,
-        severity: "high",
-      };
-    } else if (pct >= 25) {
-      return {
-        barColor: "from-amber-500 to-amber-600",
-        bgColor: "bg-amber-50 dark:bg-amber-900/20",
-        textColor: "text-amber-700 dark:text-amber-400",
-        badgeBg: "bg-amber-100 dark:bg-amber-900/30",
-        badgeText: "Moderate",
-        icon: AlertCircle,
-        severity: "moderate",
-      };
-    } else if (pct > 0) {
-      return {
-        barColor: "from-blue-500 to-blue-600",
-        bgColor: "bg-blue-50 dark:bg-blue-900/20",
-        textColor: "text-blue-700 dark:text-blue-400",
-        badgeBg: "bg-blue-100 dark:bg-blue-900/30",
-        badgeText: "Low",
-        icon: AlertCircle,
-        severity: "low",
-      };
-    }
+  const getRiskConfig = () => {
+    if (pct >= 50) return {
+      label: "High Plagiarism",
+      color: "text-red-600 dark:text-red-400",
+      bg: "bg-red-50 dark:bg-red-900/20",
+      border: "border-red-200 dark:border-red-800",
+    };
+    if (pct >= 25) return {
+      label: "Moderate Plagiarism",
+      color: "text-amber-600 dark:text-amber-400",
+      bg: "bg-amber-50 dark:bg-amber-900/20",
+      border: "border-amber-200 dark:border-amber-800",
+    };
+    if (pct > 0) return {
+      label: "Low Plagiarism",
+      color: "text-blue-600 dark:text-blue-400",
+      bg: "bg-blue-50 dark:bg-blue-900/20",
+      border: "border-blue-200 dark:border-blue-800",
+    };
     return {
-      barColor: "from-emerald-500 to-emerald-600",
-      bgColor: "bg-emerald-50 dark:bg-emerald-900/20",
-      textColor: "text-emerald-700 dark:text-emerald-400",
-      badgeBg: "bg-emerald-100 dark:bg-emerald-900/30",
-      badgeText: "Clean",
-      icon: CheckCircle2,
-      severity: "clean",
+      label: "Clean",
+      color: "text-emerald-600 dark:text-emerald-400",
+      bg: "bg-emerald-50 dark:bg-emerald-900/20",
+      border: "border-emerald-200 dark:border-emerald-800",
     };
   };
 
-  const config = getStatusConfig();
-  const StatusIcon = config.icon;
+  const risk = getRiskConfig();
 
   return (
-    <motion.div 
+    <motion.div
       className="glass rounded-2xl p-6 shadow-lg"
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
     >
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div className="flex items-start gap-4">
-          <div className={`w-12 h-12 rounded-xl ${config.bgColor} flex items-center justify-center flex-shrink-0`}>
-            <FileText className={`w-6 h-6 ${config.textColor}`} />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 truncate">
+      <div className="flex flex-col sm:flex-row items-center gap-6">
+        {/* Donut Chart */}
+        <DonutChart percent={pct} />
+
+        {/* Document Info */}
+        <div className="flex-1 text-center sm:text-left space-y-3">
+          <div>
+            <h2 className="text-xl font-bold text-slate-800 dark:text-zinc-100 truncate">
               {report.document_name}
             </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
               {report.total_pages} pages · {report.total_sentences} sentences analyzed
             </p>
           </div>
-        </div>
 
-        <div className="flex items-center gap-3">
-          <motion.div 
-            className={`px-4 py-2 rounded-xl ${config.badgeBg} flex items-center gap-2`}
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ delay: 0.2 }}
-          >
-            <StatusIcon className={`w-4 h-4 ${config.textColor}`} />
-            <span className={`text-sm font-semibold ${config.textColor}`}>
-              {config.badgeText}
-            </span>
-          </motion.div>
-          <motion.span
-            className={`text-4xl font-bold ${config.textColor}`}
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ delay: 0.3, type: "spring", stiffness: 300, damping: 20 }}
-          >
-            {pct}%
-          </motion.span>
-        </div>
-      </div>
+          {/* Risk badge + stats */}
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3">
+            <motion.span
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide ${risk.color} ${risk.bg} border ${risk.border}`}
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: 0.3 }}
+            >
+              {risk.label}
+            </motion.span>
 
-      {/* Progress Bar */}
-      <div className="relative">
-        <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-4 overflow-hidden">
-          <motion.div
-            className={`h-full rounded-full bg-gradient-to-r ${config.barColor} relative`}
-            initial={{ width: 0 }}
-            animate={{ width: `${Math.min(pct, 100)}%` }}
-            transition={{ duration: 1, ease: [0.16, 1, 0.3, 1], delay: 0.4 }}
-          >
-            {/* Shimmer effect */}
-            <motion.div
-              className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent"
-              animate={{ x: ["-100%", "100%"] }}
-              transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-            />
-          </motion.div>
-        </div>
-
-        {/* Markers */}
-        <div className="flex justify-between mt-2 text-xs text-slate-400">
-          <span>0%</span>
-          <span>25%</span>
-          <span>50%</span>
-          <span>75%</span>
-          <span>100%</span>
-        </div>
-      </div>
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-3 gap-4 mt-6 pt-6 border-t border-slate-200 dark:border-slate-700">
-        <div className="text-center">
-          <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">
-            {report.total_flagged}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Flagged Sentences
-          </p>
-        </div>
-        <div className="text-center border-x border-slate-200 dark:border-slate-700">
-          <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">
-            {report.total_sentences - report.total_flagged}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Clean Sentences
-          </p>
-        </div>
-        <div className="text-center">
-          <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">
-            {report.total_pages}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Total Pages
-          </p>
+            <div className="flex items-center gap-4 text-sm">
+              <div>
+                <span className="font-bold text-slate-800 dark:text-zinc-100">
+                  {report.total_flagged}
+                </span>
+                <span className="text-slate-500 dark:text-zinc-400 ml-1">flagged</span>
+              </div>
+              <div className="w-px h-4 bg-slate-200 dark:bg-zinc-700" />
+              <div>
+                <span className="font-bold text-slate-800 dark:text-zinc-100">
+                  {totalSources}
+                </span>
+                <span className="text-slate-500 dark:text-zinc-400 ml-1">sources</span>
+              </div>
+              <div className="w-px h-4 bg-slate-200 dark:bg-zinc-700" />
+              <div>
+                <span className="font-bold text-slate-800 dark:text-zinc-100">
+                  {report.total_sentences - report.total_flagged}
+                </span>
+                <span className="text-slate-500 dark:text-zinc-400 ml-1">clean</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </motion.div>

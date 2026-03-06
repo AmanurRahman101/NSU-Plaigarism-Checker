@@ -12,7 +12,7 @@ interface Props {
 export default function ResizableSplit({
   left,
   right,
-  defaultLeftPercent = 60,
+  defaultLeftPercent = 65,
   minLeftPercent = 30,
   maxLeftPercent = 78,
 }: Props) {

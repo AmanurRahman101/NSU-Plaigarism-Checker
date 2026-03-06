@@ -23,22 +23,36 @@ export default function Login() {
     e.preventDefault();
     setError("");
     setLoading(true);
+
+    let tokenData: TokenResponse | null = null;
     try {
       const endpoint = isRegister ? "/auth/register" : "/auth/login";
       const body = isRegister
         ? { nsu_id: nsuId, full_name: fullName, email, password }
         : { nsu_id: nsuId, password };
       const { data } = await api.post<TokenResponse>(endpoint, body);
-      login(data);
-      nav("/");
+      tokenData = data;
     } catch (err: unknown) {
       interface AxiosErr {
         response?: { data?: { detail?: string } };
       }
       const ae = err as AxiosErr;
-      setError(ae.response?.data?.detail || "Something went wrong");
+      if (ae.response?.data?.detail) {
+        setError(ae.response.data.detail);
+      } else if (!ae.response) {
+        setError("Cannot connect to the server. Make sure the backend is running.");
+      } else {
+        setError("Something went wrong");
+      }
     } finally {
       setLoading(false);
+    }
+
+    // Navigate only after try/catch so login()/nav() errors
+    // can never be mistaken for an API failure
+    if (tokenData) {
+      login(tokenData);
+      nav("/");
     }
   };
 

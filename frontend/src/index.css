@@ -296,63 +296,84 @@ body {
   animation: scaleIn 0.3s var(--ease-spring) forwards;
 }
 
-/* ── Custom highlight colors for plagiarism report ─────────────── */
-.highlight-critical {
-  background-color: rgba(239, 68, 68, 0.25);
-  border-bottom: 2px solid #ef4444;
-  cursor: pointer;
-  transition: all 0.2s var(--ease-out-expo);
+/* ── iThenticate-style highlight system ─────────────────────────── */
+.ithenticate-highlight {
   border-radius: 2px;
-}
-
-.highlight-critical:hover {
-  background-color: rgba(239, 68, 68, 0.45);
-  transform: translateY(-1px);
-}
-
-.highlight-high {
-  background-color: rgba(249, 115, 22, 0.25);
-  border-bottom: 2px solid #f97316;
+  padding: 1px 2px;
   cursor: pointer;
-  transition: all 0.2s var(--ease-out-expo);
-  border-radius: 2px;
+  transition: all 0.2s ease;
+  position: relative;
+  background-color: #FFF3CD;
 }
 
-.highlight-high:hover {
-  background-color: rgba(249, 115, 22, 0.45);
-  transform: translateY(-1px);
+.ithenticate-highlight:hover {
+  background-color: #FFE69C !important;
+  filter: none;
 }
 
-.highlight-moderate {
-  background-color: rgba(234, 179, 8, 0.2);
-  border-bottom: 2px solid #eab308;
-  cursor: pointer;
-  transition: all 0.2s var(--ease-out-expo);
-  border-radius: 2px;
-}
-
-.highlight-moderate:hover {
-  background-color: rgba(234, 179, 8, 0.4);
-  transform: translateY(-1px);
-}
-
-.highlight-low {
-  background-color: rgba(59, 130, 246, 0.15);
-  border-bottom: 2px solid #3b82f6;
-  cursor: pointer;
-  transition: all 0.2s var(--ease-out-expo);
-  border-radius: 2px;
-}
-
-.highlight-low:hover {
-  background-color: rgba(59, 130, 246, 0.35);
-  transform: translateY(-1px);
-}
-
-.highlight-active {
+.ithenticate-highlight-active {
   outline: 2px solid #1d4ed8;
-  outline-offset: 2px;
-  box-shadow: 0 0 0 4px rgba(29, 78, 216, 0.2);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.25);
+  background-color: #FFE69C !important;
+}
+
+.ithenticate-highlight-dimmed {
+  opacity: 0.3;
+  background-color: transparent !important;
+}
+
+/* Numbered source tag (superscript) */
+.ithenticate-source-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 9px;
+  font-weight: 700;
+  color: white;
+  border-radius: 3px;
+  margin-left: 1px;
+  vertical-align: super;
+  line-height: 1;
+  letter-spacing: 0;
+  pointer-events: none;
+}
+
+/* iThenticate-style hover tooltip */
+.ithenticate-tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #fff;
+  background: #1e293b;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  pointer-events: none;
+  z-index: 50;
+  animation: tooltipFadeIn 0.15s ease-out;
+}
+
+.ithenticate-tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: #1e293b;
+}
+
+@keyframes tooltipFadeIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(4px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
 
 /* ── Scrollbar Styling ────────────────────────────────────────── */

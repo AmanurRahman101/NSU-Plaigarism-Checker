@@ -77,6 +77,7 @@ class PlagiarismReport(BaseModel):
     total_flagged: int
     overall_plagiarism_percent: float
     pages: List[PageResult]
+    report_id: Optional[int] = None
 
 
 # ── Check History ────────────────────────────────────────────────

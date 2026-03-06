@@ -305,7 +305,7 @@ export default function History() {
                   
                   {/* Modal Content */}
                   <div className="flex-1 overflow-auto p-4 sm:p-6">
-                    <ReportViewer report={JSON.parse(activeReport.report_json)} />
+                    <ReportViewer report={JSON.parse(activeReport.report_json)} reportId={activeReport.id} />
                   </div>
                 </div>
               </motion.div>

@@ -49,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [auth]);
 
   const login = (data: TokenResponse) => {
-    setAuth({
+    const newAuth: AuthState = {
       token: data.access_token,
       userId: data.user_id,
       nsuId: data.nsu_id,
@@ -58,10 +58,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: data.role,
       // backend still sends `is_owner` for now; map it to central admin flag
       isCentralAdmin: data.is_central_admin ?? data.is_owner ?? false,
-    });
+    };
+    // Write to localStorage synchronously so the token is available
+    // immediately for any API calls made by downstream components
+    // (useEffect runs after render, which is too late)
+    localStorage.setItem("token", newAuth.token!);
+    localStorage.setItem("user", JSON.stringify(newAuth));
+    setAuth(newAuth);
   };
 
   const logout = () => {
+    // Clear synchronously before state update
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
     setAuth({ token: null, userId: null, nsuId: null, fullName: null, email: null, role: null, isCentralAdmin: false });
   };
 

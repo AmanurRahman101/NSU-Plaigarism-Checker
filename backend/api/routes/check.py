@@ -4,6 +4,7 @@ import shutil
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 from typing import List
 
@@ -12,6 +13,7 @@ from db.models import User, CheckReport
 from api.deps import get_current_user
 from api.schemas import PlagiarismReport, CheckHistoryItem, CheckHistoryDetail
 from core.comparison import build_chroma_filter, run_plagiarism_check
+from core.report_generator import build_structured_json, build_pdf
 from config import UPLOADS_DIR
 
 router = APIRouter()
@@ -95,6 +97,9 @@ async def check_plagiarism(
     db.commit()
     db.refresh(db_report)
 
+    # Include the saved report ID so the frontend can reference it for downloads
+    report["report_id"] = db_report.id
+
     return report
 
 
@@ -128,3 +133,60 @@ async def check_history_detail(
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
     return report
+
+
+# ── Download endpoints ───────────────────────────────────────────
+
+@router.get("/history/{report_id}/download/json")
+async def download_json_report(
+    report_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Download a structured JSON report for a past check."""
+    db_report = (
+        db.query(CheckReport)
+        .filter(CheckReport.id == report_id, CheckReport.user_id == current_user.id)
+        .first()
+    )
+    if not db_report:
+        raise HTTPException(status_code=404, detail="Report not found")
+
+    raw = json.loads(db_report.report_json)
+    structured = build_structured_json(raw)
+
+    safe_name = raw.get("document_name", "report").rsplit(".", 1)[0]
+    return JSONResponse(
+        content=structured,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}_report.json"',
+        },
+    )
+
+
+@router.get("/history/{report_id}/download/pdf")
+async def download_pdf_report(
+    report_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Download a formatted PDF report for a past check."""
+    db_report = (
+        db.query(CheckReport)
+        .filter(CheckReport.id == report_id, CheckReport.user_id == current_user.id)
+        .first()
+    )
+    if not db_report:
+        raise HTTPException(status_code=404, detail="Report not found")
+
+    raw = json.loads(db_report.report_json)
+    pdf_bytes = build_pdf(raw)
+
+    safe_name = raw.get("document_name", "report").rsplit(".", 1)[0]
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}_report.pdf"',
+        },
+    )

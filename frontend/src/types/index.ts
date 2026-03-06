@@ -34,6 +34,7 @@ export interface PlagiarismReport {
   total_flagged: number;
   overall_plagiarism_percent: number;
   pages: PageResult[];
+  report_id?: number;
 }
 
 // ── Auth ─────────────────────────────────────────────────────────

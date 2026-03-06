@@ -13,14 +13,19 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// On 401 redirect to login
+// On 401 redirect to login (skip for auth endpoints so login/register
+// errors are displayed inline instead of triggering a page reload)
 api.interceptors.response.use(
   (r) => r,
   (err) => {
     if (err.response?.status === 401) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      window.location.href = "/login";
+      const url: string = err.config?.url ?? "";
+      const isAuthRoute = url.startsWith("/auth/");
+      if (!isAuthRoute) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        window.location.href = "/login";
+      }
     }
     return Promise.reject(err);
   }
