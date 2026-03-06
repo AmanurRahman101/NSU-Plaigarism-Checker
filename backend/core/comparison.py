@@ -197,6 +197,7 @@ def run_plagiarism_check(
                 "high_similarity": high_similarity,
                 "moderate_similarity": moderate_similarity,
                 "matches": match_dicts,
+                "all_sentences": sentences,
             }
         )
 

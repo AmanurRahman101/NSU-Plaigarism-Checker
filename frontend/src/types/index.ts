@@ -25,6 +25,7 @@ export interface PageResult {
   high_similarity: number;
   moderate_similarity: number;
   matches: SentenceMatch[];
+  all_sentences?: string[];
 }
 
 export interface PlagiarismReport {
@@ -34,13 +35,6 @@ export interface PlagiarismReport {
   total_flagged: number;
   overall_plagiarism_percent: number;
   pages: PageResult[];
-}
-
-// ── Full-document paragraph (for rendering the entire uploaded text) ──
-
-export interface DocumentParagraph {
-  text: string;
-  matchId: number | null; // 1-based index into allMatches, or null for clean text
 }
 
 // ── Auth ─────────────────────────────────────────────────────────

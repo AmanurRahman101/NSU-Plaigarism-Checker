@@ -68,6 +68,7 @@ class PageResult(BaseModel):
     high_similarity: int
     moderate_similarity: int
     matches: List[SentenceMatch]
+    all_sentences: List[str] = []
 
 
 class PlagiarismReport(BaseModel):
