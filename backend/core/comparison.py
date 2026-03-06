@@ -16,10 +16,10 @@ from core.embeddings import get_vector_db, get_llm
 
 # ── Helpers ──────────────────────────────────────────────────────
 
-def split_into_sentences(text: str) -> list[str]:
-    """Split text into sentences, discarding fragments < 20 chars."""
+def split_into_sentences(text: str, min_chars: int = 20) -> list[str]:
+    """Split text into sentences, discarding fragments < *min_chars*."""
     sentences = re.split(r"(?<=[.!?])\s+", text.strip())
-    return [s.strip() for s in sentences if len(s.strip()) > 20]
+    return [s.strip() for s in sentences if len(s.strip()) > min_chars]
 
 
 def get_similarity_label(score: float) -> tuple[float, str]:
@@ -151,16 +151,19 @@ def run_plagiarism_check(
 
     for i, page in enumerate(pages):
         content = page.page_content.strip()
-        if not content or len(content) < 50:
-            continue
 
-        sentences = split_into_sentences(content)
-        if not sentences:
-            continue
+        # All sentences for display (keep short fragments too)
+        display_sentences = split_into_sentences(content, min_chars=0) if content else []
+        # Only compare longer sentences against the corpus
+        compare_sentences = split_into_sentences(content, min_chars=20) if content else []
 
-        raw_matches = _compare_sentences(sentences, i + 1, chroma_filter)
+        raw_matches = (
+            _compare_sentences(compare_sentences, i + 1, chroma_filter)
+            if compare_sentences
+            else []
+        )
 
-        total_sentences = len(sentences)
+        total_sentences = len(compare_sentences)
         flagged_sentences = len(raw_matches)
         high_similarity = len([m for m in raw_matches if m["similarity"] >= 70])
         moderate_similarity = len(
@@ -197,7 +200,7 @@ def run_plagiarism_check(
                 "high_similarity": high_similarity,
                 "moderate_similarity": moderate_similarity,
                 "matches": match_dicts,
-                "all_sentences": sentences,
+                "all_sentences": display_sentences,
             }
         )
 

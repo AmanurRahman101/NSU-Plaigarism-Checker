@@ -212,17 +212,32 @@ function DocumentView({
   const handleDownloadPDF = () => {
     const element = paperRef.current;
     if (!element) return;
+
+    // Clone into an off-screen container so html2canvas sees full content
+    const clone = element.cloneNode(true) as HTMLElement;
+    clone.style.position = "absolute";
+    clone.style.left = "-9999px";
+    clone.style.top = "0";
+    clone.style.width = `${element.scrollWidth}px`;
+    clone.style.overflow = "visible";
+    clone.style.height = "auto";
+    document.body.appendChild(clone);
+
     html2pdf()
       .set({
         margin: 0.4,
         filename: `${report.document_name.replace(/\.[^.]+$/, "")}_Plagiarism_Report.pdf`,
         image: { type: "jpeg" as const, quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, scrollY: 0, windowHeight: element.scrollHeight },
+        html2canvas: { scale: 2, useCORS: true },
         jsPDF: { unit: "in" as const, format: "a4", orientation: "portrait" as const },
         pagebreak: { mode: ["avoid-all", "css", "legacy"] },
       } as Record<string, unknown>)
-      .from(element)
-      .save();
+      .from(clone)
+      .save()
+      .then(() => document.body.removeChild(clone))
+      .catch(() => {
+        if (clone.parentNode) document.body.removeChild(clone);
+      });
   };
 
   return (
@@ -427,7 +442,38 @@ function TextOnlyView({
   setViewMode: (mode: "document" | "text") => void;
 }) {
   const [excluded, setExcluded] = useState<Set<number>>(new Set());
+  const textReportRef = useRef<HTMLDivElement>(null);
   const sourceColorMap = useSourceColorMap(sourceStats);
+
+  const handleDownloadPDF = () => {
+    const element = textReportRef.current;
+    if (!element) return;
+
+    const clone = element.cloneNode(true) as HTMLElement;
+    clone.style.position = "absolute";
+    clone.style.left = "-9999px";
+    clone.style.top = "0";
+    clone.style.width = `${element.scrollWidth}px`;
+    clone.style.overflow = "visible";
+    clone.style.height = "auto";
+    document.body.appendChild(clone);
+
+    html2pdf()
+      .set({
+        margin: 0.4,
+        filename: `${report.document_name.replace(/\.[^.]+$/, "")}_Plagiarism_Report.pdf`,
+        image: { type: "jpeg" as const, quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: "in" as const, format: "a4", orientation: "portrait" as const },
+        pagebreak: { mode: ["avoid-all", "css", "legacy"] },
+      } as Record<string, unknown>)
+      .from(clone)
+      .save()
+      .then(() => document.body.removeChild(clone))
+      .catch(() => {
+        if (clone.parentNode) document.body.removeChild(clone);
+      });
+  };
   const matchLookup = useMatchLookup(report);
 
   const toggleExclude = (num: number) => {
@@ -456,10 +502,17 @@ function TextOnlyView({
         >
           Document Viewer
         </button>
+        <button
+          onClick={handleDownloadPDF}
+          className="text-[11px] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md px-3 py-1 text-blue-700 flex items-center gap-1 transition-colors"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd" /></svg>
+          Download PDF
+        </button>
       </div>
 
       {/* Text-Only Columns */}
-      <div className="flex flex-1 overflow-hidden p-3 space-x-4 bg-white">
+      <div ref={textReportRef} className="flex flex-1 overflow-hidden p-3 space-x-4 bg-white">
 
         {/* Left Column: Full Document Text */}
         <div className="w-[60%] overflow-y-auto pr-3">
