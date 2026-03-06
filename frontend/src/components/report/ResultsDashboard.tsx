@@ -252,7 +252,11 @@ function DocumentView({
             style={{ fontFamily: "'Times New Roman', Times, serif" }}
           >
             {report.pages.map((page) => {
-              const sentences = page.all_sentences ?? page.matches.map((m) => m.test_sentence);
+              const sentences = page.all_sentences?.length
+                ? page.all_sentences
+                : page.matches.length
+                  ? page.matches.map((m) => m.test_sentence)
+                  : ["(No extractable text on this page)"];
 
               return (
                 <section key={page.page} className="mb-8">
@@ -517,7 +521,11 @@ function TextOnlyView({
         {/* Left Column: Full Document Text */}
         <div className="w-[60%] overflow-y-auto pr-3">
           {report.pages.map((page) => {
-            const sentences = page.all_sentences ?? page.matches.map((m) => m.test_sentence);
+            const sentences = page.all_sentences?.length
+              ? page.all_sentences
+              : page.matches.length
+                ? page.matches.map((m) => m.test_sentence)
+                : ["(No extractable text on this page)"];
 
             return (
               <div key={page.page} className="mb-5">

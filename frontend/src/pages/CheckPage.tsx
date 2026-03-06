@@ -216,15 +216,25 @@ export default function CheckPage() {
     form.append("private_files", JSON.stringify(privateFilesToSend));
 
     try {
-      const { data } = await api.post<PlagiarismReport>("/check/", form);
+      const { data } = await api.post<PlagiarismReport>("/check/", form, {
+        timeout: 300000, // 5 minutes for large documents
+      });
       setReport(data);
       toast.success(`Check complete — ${data.overall_plagiarism_percent}% plagiarism detected.`);
     } catch (err: unknown) {
       interface AxiosErr {
         response?: { data?: { detail?: string } };
+        code?: string;
       }
       const ae = err as AxiosErr;
-      const msg = ae.response?.data?.detail || "Check failed. Is Ollama running?";
+      let msg: string;
+      if (ae.response?.data?.detail) {
+        msg = ae.response.data.detail;
+      } else if (ae.code === "ECONNABORTED") {
+        msg = "Check timed out. The document may be too large.";
+      } else {
+        msg = "Check failed. Make sure the backend and Ollama are running.";
+      }
       setError(msg);
       toast.error(msg);
     } finally {

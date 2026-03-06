@@ -8,6 +8,7 @@ admin-only / user-only / both.
 
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
 from langchain_community.document_loaders import PyPDFLoader
@@ -20,6 +21,22 @@ def split_into_sentences(text: str, min_chars: int = 20) -> list[str]:
     """Split text into sentences, discarding fragments < *min_chars*."""
     sentences = re.split(r"(?<=[.!?])\s+", text.strip())
     return [s.strip() for s in sentences if len(s.strip()) > min_chars]
+
+
+def _display_segments(text: str) -> list[str]:
+    """Split text into display segments, preserving all content.
+
+    Uses sentence boundaries first, then falls back to paragraph/line
+    breaks so that every piece of visible text is returned.
+    """
+    if not text or not text.strip():
+        return []
+    # Try sentence-level split first
+    parts = re.split(r"(?<=[.!?])\s+", text.strip())
+    # If the whole text stayed as one chunk, try paragraph / line breaks
+    if len(parts) <= 1:
+        parts = re.split(r"\n\s*\n|\n", text.strip())
+    return [p.strip() for p in parts if p.strip()]
 
 
 def get_similarity_label(score: float) -> tuple[float, str]:
@@ -78,35 +95,49 @@ def build_chroma_filter(
 
 # ── Core comparison logic ────────────────────────────────────────
 
+def _compare_one_sentence(
+    sentence: str,
+    page_num: int,
+    search_kwargs: dict[str, Any],
+) -> dict | None:
+    """Compare a single sentence against the DB; returns a match dict or None."""
+    vector_db = get_vector_db()
+    results = vector_db.similarity_search_with_score(sentence, **search_kwargs)
+    for doc, score in results:
+        similarity, label = get_similarity_label(score)
+        if similarity >= 30:
+            return {
+                "test_sentence": sentence,
+                "source_text": doc.page_content,
+                "source_file": doc.metadata.get("source", "Unknown"),
+                "source_page": int(doc.metadata.get("page", 0)),
+                "similarity": similarity,
+                "label": label,
+                "page": page_num,
+            }
+    return None
+
+
 def _compare_sentences(
     test_sentences: list[str],
     page_num: int,
     chroma_filter: dict | None,
 ) -> list[dict]:
-    """Compare each sentence against the DB and return raw matches."""
-    vector_db = get_vector_db()
-    matches: list[dict] = []
-
+    """Compare each sentence against the DB using parallel threads."""
     search_kwargs: dict[str, Any] = {"k": 1}
     if chroma_filter:
         search_kwargs["filter"] = chroma_filter
 
-    for sentence in test_sentences:
-        results = vector_db.similarity_search_with_score(sentence, **search_kwargs)
-        for doc, score in results:
-            similarity, label = get_similarity_label(score)
-            if similarity >= 30:
-                matches.append(
-                    {
-                        "test_sentence": sentence,
-                        "source_text": doc.page_content,
-                        "source_file": doc.metadata.get("source", "Unknown"),
-                        "source_page": int(doc.metadata.get("page", 0)),
-                        "similarity": similarity,
-                        "label": label,
-                        "page": page_num,
-                    }
-                )
+    matches: list[dict] = []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = {
+            pool.submit(_compare_one_sentence, s, page_num, search_kwargs): s
+            for s in test_sentences
+        }
+        for future in as_completed(futures):
+            result = future.result()
+            if result:
+                matches.append(result)
     return matches
 
 
@@ -152,8 +183,8 @@ def run_plagiarism_check(
     for i, page in enumerate(pages):
         content = page.page_content.strip()
 
-        # All sentences for display (keep short fragments too)
-        display_sentences = split_into_sentences(content, min_chars=0) if content else []
+        # All text segments for display (keep everything)
+        display_sentences = _display_segments(content) if content else ["(No extractable text on this page)"]
         # Only compare longer sentences against the corpus
         compare_sentences = split_into_sentences(content, min_chars=20) if content else []
 
@@ -170,16 +201,12 @@ def run_plagiarism_check(
             [m for m in raw_matches if 50 <= m["similarity"] < 70]
         )
 
-        # Build match dicts (with optional AI explanation for the top hit)
+        # Build match dicts (AI explanations added in a later pass)
         matches_sorted = sorted(
             raw_matches, key=lambda x: x["similarity"], reverse=True
         )
         match_dicts: list[dict] = []
-        for idx, m in enumerate(matches_sorted):
-            ai_explanation = None
-            if idx == 0 and m["similarity"] >= 50:
-                ai_explanation = _ai_explain(m["test_sentence"], m["source_text"])
-
+        for m in matches_sorted:
             match_dicts.append(
                 {
                     "test_sentence": m["test_sentence"],
@@ -188,7 +215,7 @@ def run_plagiarism_check(
                     "source_page": m["source_page"],
                     "similarity": m["similarity"],
                     "label": m["label"],
-                    "ai_explanation": ai_explanation,
+                    "ai_explanation": None,
                 }
             )
 
@@ -203,6 +230,16 @@ def run_plagiarism_check(
                 "all_sentences": display_sentences,
             }
         )
+
+    # Add AI explanations only for the top 3 most suspicious matches
+    all_match_refs: list[dict] = []
+    for pr in page_results:
+        for md in pr["matches"]:
+            all_match_refs.append(md)
+    top_matches = sorted(all_match_refs, key=lambda x: x["similarity"], reverse=True)
+    for md in top_matches[:3]:
+        if md["similarity"] >= 50:
+            md["ai_explanation"] = _ai_explain(md["test_sentence"], md["source_text"])
 
     total_sentences_all = sum(p["total_sentences"] for p in page_results)
     total_flagged_all = sum(p["flagged_sentences"] for p in page_results)

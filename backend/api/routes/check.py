@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import shutil
 import uuid
@@ -15,6 +16,7 @@ from core.comparison import build_chroma_filter, run_plagiarism_check
 from config import UPLOADS_DIR
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
 ALLOWED_TYPES = {".pdf"}
@@ -77,6 +79,9 @@ async def check_plagiarism(
     temp_path = _save_temp(file)
     try:
         report = run_plagiarism_check(temp_path, chroma_filter, original_filename=file.filename)
+    except Exception as exc:
+        logger.exception("Plagiarism check failed")
+        raise HTTPException(status_code=500, detail=str(exc))
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
