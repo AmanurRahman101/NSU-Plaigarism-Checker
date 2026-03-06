@@ -6,7 +6,7 @@ import api from "../api/client";
 import type { PlagiarismReport, RefFile } from "../types";
 import UploadZone from "../components/upload/UploadZone";
 import DatasetToggles from "../components/upload/DatasetToggles";
-import ReportViewer from "../components/report/ReportViewer";
+import ResultsDashboard from "../components/report/ResultsDashboard";
 
 const PROGRESS_STEPS = [
   { icon: FileText, label: "Uploading document..." },
@@ -390,7 +390,7 @@ export default function CheckPage() {
               exit={{ opacity: 0, y: -20 }}
               transition={{ duration: 0.5 }}
             >
-              <ReportViewer report={report} />
+              <ResultsDashboard report={report} />
             </motion.div>
           )}
         </AnimatePresence>

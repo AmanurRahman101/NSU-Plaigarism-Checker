@@ -12,7 +12,7 @@ import {
   Eye
 } from "lucide-react";
 import api from "../api/client";
-import ReportViewer from "../components/report/ReportViewer";
+import ResultsDashboard from "../components/report/ResultsDashboard";
 import type { CheckHistoryItem, CheckHistoryDetail } from "../types";
 import { SkeletonHistoryCard, SkeletonStatCard } from "../components/ui/SkeletonCard";
 
@@ -305,7 +305,7 @@ export default function History() {
                   
                   {/* Modal Content */}
                   <div className="flex-1 overflow-auto p-4 sm:p-6">
-                    <ReportViewer report={JSON.parse(activeReport.report_json)} />
+                    <ResultsDashboard report={JSON.parse(activeReport.report_json)} />
                   </div>
                 </div>
               </motion.div>

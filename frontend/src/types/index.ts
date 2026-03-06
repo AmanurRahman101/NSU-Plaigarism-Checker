@@ -36,6 +36,13 @@ export interface PlagiarismReport {
   pages: PageResult[];
 }
 
+// ── Full-document paragraph (for rendering the entire uploaded text) ──
+
+export interface DocumentParagraph {
+  text: string;
+  matchId: number | null; // 1-based index into allMatches, or null for clean text
+}
+
 // ── Auth ─────────────────────────────────────────────────────────
 
 export interface TokenResponse {
