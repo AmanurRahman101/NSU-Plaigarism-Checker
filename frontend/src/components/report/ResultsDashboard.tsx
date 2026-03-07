@@ -32,21 +32,6 @@ function getColorTheme(color: string) {
   }
 }
 
-/* ── Inline color helpers (for PDF download, where Tailwind classes don't work) */
-function getInlineColorTheme(color: string) {
-  switch (color) {
-    case "red":    return { bg: "#fee2e2", text: "#dc2626", border: "#991b1b", badge: "#dc2626" };
-    case "orange": return { bg: "#ffedd5", text: "#ea580c", border: "#c2410c", badge: "#f97316" };
-    case "yellow": return { bg: "#fef9c3", text: "#ca8a04", border: "#a16207", badge: "#eab308" };
-    case "green":  return { bg: "#dcfce7", text: "#16a34a", border: "#15803d", badge: "#22c55e" };
-    case "blue":   return { bg: "#dbeafe", text: "#2563eb", border: "#1d4ed8", badge: "#3b82f6" };
-    case "purple": return { bg: "#f3e8ff", text: "#9333ea", border: "#6b21a8", badge: "#9333ea" };
-    case "pink":   return { bg: "#fce7f3", text: "#db2777", border: "#be185d", badge: "#ec4899" };
-    case "teal":   return { bg: "#ccfbf1", text: "#0d9488", border: "#0f766e", badge: "#14b8a6" };
-    default:       return { bg: "#f3f4f6", text: "#4b5563", border: "#374151", badge: "#6b7280" };
-  }
-}
-
 /* ── Build a flat sequential match list from the report ────────── */
 function useAllMatches(report: PlagiarismReport) {
   return useMemo(() => {
@@ -188,8 +173,8 @@ export default function ResultsDashboard({ report }: Props) {
       </div>
 
       {/* 3. WORKSPACE AREA */}
-      <div className="flex-1 flex flex-col" style={{ minHeight: 600 }}>
-        <div className="bg-white w-full flex-1 flex flex-col min-h-0">
+      <div className="flex-1 flex flex-col overflow-hidden" style={{ minHeight: 600 }}>
+        <div className="bg-white w-full flex-1 flex flex-col min-h-0 overflow-hidden">
           {viewMode === "document" && (
             <DocumentView
               report={report}
@@ -244,119 +229,37 @@ function DocumentView({
     setSelectedMatch(m);
   }, []);
 
-  /* ── Build PDF-ready HTML for download (inline styles, all pages) ── */
-  const buildPdfHtml = useCallback(() => {
-    let matchCounter = 0;
-    const matchMap = new Map<string, { num: number; match: SentenceMatch }>();
-    for (const page of report.pages) {
-      for (const m of page.matches) {
-        matchCounter++;
-        if (!matchMap.has(m.test_sentence)) {
-          matchMap.set(m.test_sentence, { num: matchCounter, match: m });
-        }
-      }
-    }
-
-    const srcColorMap = new Map<string, string>();
-    const srcStats = new Map<string, { wordCount: number; matchCount: number }>();
-    for (const { match: m } of matchMap.values()) {
-      const wc = m.test_sentence.split(/\s+/).filter(Boolean).length;
-      const existing = srcStats.get(m.source_file);
-      if (existing) { existing.wordCount += wc; existing.matchCount += 1; }
-      else { srcStats.set(m.source_file, { wordCount: wc, matchCount: 1 }); }
-    }
-    const sortedSources = [...srcStats.entries()].sort((a, b) => b[1].wordCount - a[1].wordCount);
-    sortedSources.forEach(([file], idx) => {
-      srcColorMap.set(file, COLOR_PALETTE[idx % COLOR_PALETTE.length]);
-    });
-
-    const pagesHtml = report.pages.map((page) => {
-      const sentences = page.all_sentences?.length
-        ? page.all_sentences
-        : page.matches.length
-          ? page.matches.map((m) => m.test_sentence)
-          : ["(No extractable text on this page)"];
-
-      const sentencesHtml = sentences.map((sentence) => {
-        const entry = matchMap.get(sentence);
-        if (!entry) return `<span>${escapeHtml(sentence)} </span>`;
-        const { num, match: m } = entry;
-        const color = srcColorMap.get(m.source_file) || "gray";
-        const ic = getInlineColorTheme(color);
-        return `<span style="position:relative;background:${ic.bg};cursor:default;" title="${m.similarity.toFixed(1)}% — ${m.label.replace(/_/g, ' ')}"><span style="position:absolute;top:-10px;left:-8px;width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;font-size:7px;font-weight:bold;color:#fff;background:${ic.badge};border:1px solid ${ic.border};border-radius:2px;font-family:sans-serif;">${num}</span>${escapeHtml(sentence)}</span> `;
-      }).join("");
-
-      return `<section style="margin-bottom:24px;page-break-inside:avoid;">
-        <div style="font-size:9px;font-weight:bold;color:#9ca3af;text-transform:uppercase;letter-spacing:0.1em;border-bottom:1px solid #e5e7eb;padding-bottom:4px;margin-bottom:10px;font-family:sans-serif;">
-          Page ${page.page}<span style="font-weight:normal;margin-left:8px;color:#d1d5db;">${page.flagged_sentences}/${page.total_sentences} flagged</span>
-        </div>
-        <div style="font-size:13px;line-height:2;color:#1f2937;">${sentencesHtml}</div>
-      </section>`;
-    }).join("");
-
-    // Sources summary
-    const sourcesHtml = sortedSources.map(([file, stats], idx) => {
-      const color = COLOR_PALETTE[idx % COLOR_PALETTE.length];
-      const ic = getInlineColorTheme(color);
-      return `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #e5e7eb;">
-        <span style="font-weight:bold;color:${ic.text};font-size:14px;width:20px;text-align:center;">${idx + 1}</span>
-        <span style="flex:1;font-size:10px;color:#4b5563;">${escapeHtml(file)}</span>
-        <span style="font-size:10px;color:#6b7280;">${stats.matchCount} matches, ${stats.wordCount} words</span>
-      </div>`;
-    }).join("");
-
-    const pct = Math.round(report.overall_plagiarism_percent);
-    return `<div style="font-family:'Times New Roman',Times,serif;max-width:750px;margin:0 auto;">
-      <div style="text-align:center;margin-bottom:20px;font-family:sans-serif;">
-        <div style="font-size:20px;font-weight:bold;color:#1e40af;">&#10003; NSU_PLAG_CHECK</div>
-        <div style="font-size:14px;font-weight:600;color:#374151;text-transform:uppercase;letter-spacing:0.05em;margin-top:4px;">${escapeHtml(report.document_name)}</div>
-        <div style="font-size:28px;font-weight:bold;color:#1f2937;margin-top:8px;">${pct}% <span style="font-size:10px;color:#9ca3af;letter-spacing:0.15em;">SIMILAR</span></div>
-        <div style="font-size:10px;color:#9ca3af;margin-top:2px;">${report.total_pages} pages · ${report.total_sentences} sentences · ${report.total_flagged} flagged</div>
-      </div>
-      ${sourcesHtml ? `<div style="margin-bottom:20px;padding:10px;border:1px solid #e5e7eb;border-radius:8px;font-family:sans-serif;"><div style="font-size:11px;font-weight:bold;color:#6b7280;text-transform:uppercase;margin-bottom:6px;">Sources</div>${sourcesHtml}</div>` : ""}
-      <div style="page-break-before:always;"></div>
-      ${pagesHtml}
-    </div>`;
-  }, [report]);
-
   const handleDownloadPDF = useCallback(() => {
-    const html = buildPdfHtml();
-    const container = document.createElement("div");
-    container.innerHTML = html;
-    container.style.position = "absolute";
-    container.style.left = "-9999px";
-    container.style.top = "0";
-    container.style.width = "750px";
-    document.body.appendChild(container);
+    const element = document.getElementById('report-multi-page-container');
+    if (!element) return;
 
-    html2pdf()
-      .set({
-        margin: [0.5, 0.5, 0.5, 0.5],
-        filename: `${report.document_name.replace(/\.[^.]+$/, "")}_Plagiarism_Report.pdf`,
-        image: { type: "jpeg" as const, quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, scrollY: 0 },
-        jsPDF: { unit: "in" as const, format: "a4", orientation: "portrait" as const },
-        pagebreak: { mode: ["css", "legacy"] },
-      } as Record<string, unknown>)
-      .from(container)
-      .save()
-      .then(() => document.body.removeChild(container))
-      .catch(() => {
-        if (container.parentNode) document.body.removeChild(container);
-      });
-  }, [report, buildPdfHtml]);
+    const opt = {
+      margin: 0,
+      filename: 'Full_Plagiarism_Report.pdf',
+      image: { type: 'jpeg' as const, quality: 0.98 },
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        scrollY: 0,
+        windowHeight: element.scrollHeight,
+      },
+      jsPDF: { unit: 'in' as const, format: 'a4', orientation: 'portrait' as const },
+    };
+
+    html2pdf().set(opt).from(element).save();
+  }, []);
 
   return (
-    <div className="flex flex-1 flex-col min-h-0">
-      <div className="flex flex-1 min-h-0">
+    <div className="flex flex-1 flex-col min-h-0 overflow-hidden">
+      <div className="flex flex-1 min-h-0 overflow-hidden">
 
         {/* Left Pane: The Paper */}
-        <div className="flex-1 min-h-0 flex flex-col bg-gray-100">
-          <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 min-h-0 flex flex-col bg-gray-100 overflow-hidden">
+          <div className="h-full overflow-y-auto">
             <div
               id="report-multi-page-container"
               ref={paperRef}
-              className="flex flex-col items-center w-full py-6"
+              className="flex flex-col items-center w-full pb-32 py-6"
             >
               {report.pages.map((page) => {
                 const sentences = page.all_sentences?.length
@@ -368,11 +271,11 @@ function DocumentView({
                 return (
                   <div
                     key={page.page}
-                    className="bg-white w-[800px] min-h-[1100px] shadow-sm border border-gray-200 p-16 mb-8 relative"
+                    className="bg-white w-[800px] min-h-[1100px] shadow-md border border-gray-200 p-16 mb-8 relative"
                     style={{ pageBreakAfter: 'always', fontFamily: "'Times New Roman', Times, serif" }}
                   >
-                    <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest border-b border-gray-200 pb-1 mb-3 font-sans">
-                      Page {page.page} of {report.total_pages}
+                    <div className="text-xs text-gray-400 mb-4 font-bold uppercase tracking-widest border-b border-gray-200 pb-2 font-sans">
+                      Page {page.page}
                       <span className="font-normal ml-2 text-gray-300">
                         {page.flagged_sentences}/{page.total_sentences} flagged
                       </span>
@@ -400,7 +303,7 @@ function DocumentView({
                         return (
                           <span key={`${page.page}-s-${idx}`}>
                             <span
-                              onClick={() => handleSelectMatch(m)}
+                              onClick={(e) => { e.stopPropagation(); handleSelectMatch(m); }}
                               className={`relative inline cursor-pointer ${theme.bg} ${
                                 isActive ? "ring-2 ring-blue-500" : ""
                               }`}
@@ -543,16 +446,16 @@ function DocumentView({
       </div>
 
       {/* Footer Bar — outside of scroll area so it never gets clipped */}
-      <div className="bg-white border-t border-gray-200 px-3 py-1.5 flex justify-end space-x-2 flex-shrink-0">
+      <div className="bg-white border-t border-gray-200 px-3 py-1.5 flex justify-end space-x-2 flex-shrink-0 relative z-[100]">
         <button
           onClick={() => setViewMode("text")}
-          className="text-[11px] bg-gray-100 hover:bg-gray-200 border border-gray-200 rounded-md px-4 py-1 text-gray-600 transition-colors"
+          className="text-[11px] bg-gray-100 hover:bg-gray-200 border border-gray-200 rounded-md px-4 py-1 text-gray-600 transition-colors cursor-pointer"
         >
           Text-Only Report
         </button>
         <button
           onClick={handleDownloadPDF}
-          className="text-[11px] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md px-4 py-1 text-blue-700 flex items-center gap-1 transition-colors"
+          className="text-[11px] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md px-4 py-1 text-blue-700 flex items-center gap-1 transition-colors cursor-pointer"
         >
           <DownloadIcon />
           Download PDF
@@ -562,14 +465,6 @@ function DocumentView({
   );
 }
 
-/* ── Escape HTML for PDF generation ───────────────────────────── */
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 /* ═══════════════════════════════════════════════════════════════════
    Text-Only View — 2-column layout
@@ -595,39 +490,21 @@ function TextOnlyView({
     const element = textReportRef.current;
     if (!element) return;
 
-    const clone = element.cloneNode(true) as HTMLElement;
-    clone.style.position = "absolute";
-    clone.style.left = "-9999px";
-    clone.style.top = "0";
-    clone.style.width = `${element.scrollWidth}px`;
-    clone.style.overflow = "visible";
-    clone.style.height = "auto";
-    // Remove overflow scrolling from children for PDF rendering
-    clone.querySelectorAll("*").forEach((el) => {
-      const htmlEl = el as HTMLElement;
-      if (htmlEl.style) {
-        htmlEl.style.overflow = "visible";
-        htmlEl.style.maxHeight = "none";
-      }
-    });
-    document.body.appendChild(clone);
+    const opt = {
+      margin: 0,
+      filename: 'Full_Plagiarism_Report.pdf',
+      image: { type: 'jpeg' as const, quality: 0.98 },
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        scrollY: 0,
+        windowHeight: element.scrollHeight,
+      },
+      jsPDF: { unit: 'in' as const, format: 'a4', orientation: 'portrait' as const },
+    };
 
-    html2pdf()
-      .set({
-        margin: [0.4, 0.3, 0.4, 0.3],
-        filename: `${report.document_name.replace(/\.[^.]+$/, "")}_Plagiarism_Report.pdf`,
-        image: { type: "jpeg" as const, quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, scrollY: 0 },
-        jsPDF: { unit: "in" as const, format: "a4", orientation: "portrait" as const },
-        pagebreak: { mode: ["css", "legacy"] },
-      } as Record<string, unknown>)
-      .from(clone)
-      .save()
-      .then(() => document.body.removeChild(clone))
-      .catch(() => {
-        if (clone.parentNode) document.body.removeChild(clone);
-      });
-  }, [report]);
+    html2pdf().set(opt).from(element).save();
+  }, []);
 
   const matchLookup = useMatchLookup(report);
 
@@ -647,10 +524,10 @@ function TextOnlyView({
   }, []);
 
   return (
-    <div className="flex flex-col flex-1 bg-white min-h-0">
+    <div className="flex flex-col flex-1 bg-white min-h-0 overflow-hidden">
 
       {/* Text-Only Header & Toggle */}
-      <div className="bg-gray-50 border-b border-gray-200 p-2.5 flex items-center space-x-4 flex-shrink-0">
+      <div className="bg-gray-50 border-b border-gray-200 p-2.5 flex items-center space-x-4 flex-shrink-0 relative z-[100]">
         <div className="flex items-center space-x-2">
           <span className="text-xs font-semibold text-gray-600">Mode:</span>
           <span className="text-xs text-gray-500 bg-white border border-gray-200 rounded px-2 py-0.5">
@@ -659,13 +536,13 @@ function TextOnlyView({
         </div>
         <button
           onClick={() => setViewMode("document")}
-          className="text-[11px] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md px-3 py-1 text-blue-700 transition-colors"
+          className="text-[11px] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md px-3 py-1 text-blue-700 transition-colors cursor-pointer"
         >
           Document Viewer
         </button>
         <button
           onClick={handleDownloadPDF}
-          className="text-[11px] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md px-3 py-1 text-blue-700 flex items-center gap-1 transition-colors"
+          className="text-[11px] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md px-3 py-1 text-blue-700 flex items-center gap-1 transition-colors cursor-pointer"
         >
           <DownloadIcon />
           Download PDF
@@ -673,10 +550,10 @@ function TextOnlyView({
       </div>
 
       {/* Text-Only Columns */}
-      <div ref={textReportRef} className="flex flex-1 min-h-0 p-3 space-x-4 bg-white">
+      <div ref={textReportRef} className="flex flex-1 min-h-0 p-3 space-x-4 bg-white overflow-hidden">
 
         {/* Left Column: Full Document Text (all pages) */}
-        <div className="w-[60%] overflow-y-auto pr-3">
+        <div className="w-[60%] overflow-y-auto pr-4 pb-32">
           {report.pages.map((page) => {
             const sentences = page.all_sentences?.length
               ? page.all_sentences
@@ -690,8 +567,8 @@ function TextOnlyView({
                 className="bg-white border border-gray-200 shadow-sm p-8 mb-6 relative"
                 style={{ minHeight: 400, pageBreakAfter: 'always' }}
               >
-                <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 border-b border-gray-200 pb-1">
-                  Page {page.page} of {report.total_pages}
+                <div className="text-xs font-bold text-gray-400 mb-2 uppercase tracking-widest border-b border-gray-200 pb-1">
+                  Page {page.page}
                   <span className="font-normal ml-2 text-gray-300">
                     {page.flagged_sentences}/{page.total_sentences} flagged
                   </span>
