@@ -61,6 +61,10 @@ async def upload_reference(
     temp_path = _save_temp(file)
     try:
         chunks = ingest_pdf(temp_path, owner=owner, original_filename=file.filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to process PDF: {e}")
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)

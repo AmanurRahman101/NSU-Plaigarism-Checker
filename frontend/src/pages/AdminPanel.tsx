@@ -132,20 +132,24 @@ export default function AdminPanel() {
     setLoading(true);
 
     let success = 0;
-    let failed = 0;
+    const errors: string[] = [];
     for (const file of files) {
       const form = new FormData();
       form.append("file", file);
       form.append("is_admin", "true");
       try {
-        await api.post<UploadResponse>("/references/upload", form);
+        await api.post<UploadResponse>("/references/upload", form, {
+          timeout: 300000,
+        });
         success++;
-      } catch {
-        failed++;
+      } catch (err: unknown) {
+        const detail = (err as { response?: { data?: { detail?: string } } })
+          ?.response?.data?.detail;
+        errors.push(detail || `"${file.name}" failed to upload.`);
       }
     }
     if (success) toast.success(`Uploaded ${success} file${success > 1 ? "s" : ""} to global corpus.`);
-    if (failed) toast.error(`${failed} file${failed > 1 ? "s" : ""} failed.`);
+    for (const msg of errors) toast.error(msg);
     setFiles([]);
     setLoading(false);
     fetchRefs();

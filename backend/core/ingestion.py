@@ -46,6 +46,15 @@ def ingest_pdf(file_path: str, owner: str, original_filename: str | None = None)
     splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
     chunks = splitter.split_documents(data)
 
+    # Filter out chunks with no meaningful text
+    chunks = [c for c in chunks if c.page_content and c.page_content.strip()]
+
+    if not chunks:
+        raise ValueError(
+            "No extractable text found in the PDF. "
+            "The file may be a scanned image or empty."
+        )
+
     # Attach owner tag to every chunk and preserve the original filename
     for chunk in chunks:
         chunk.metadata["owner"] = owner
