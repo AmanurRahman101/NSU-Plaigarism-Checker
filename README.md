@@ -8,7 +8,7 @@ This project is fully local at runtime — backend, frontend, vector DB, and LLM
 - **Role-based access** — first registered user becomes admin; others are regular users
 - **Reference management** — upload PDFs into a global admin dataset or a private per-user dataset
 - **Per-check customization** — select specific reference files per check (unselected files stay in the DB)
-- **Sentence-level semantic similarity** — embedding-based comparison, not simple text matching
+- **Sentence-level semantic similarity** — cosine-distance embedding comparison with exact-match text fallback
 - **iThenticate-style report viewer** — rendered PDF with color-coded highlight overlays and numbered source badges
 - **Downloadable annotated PDF** — highlighted PDF export via pdf-lib
 - **Check history** — saved reports accessible from the History page
@@ -28,7 +28,7 @@ This project is fully local at runtime — backend, frontend, vector DB, and LLM
 | Auth | JWT (HS256, 24 h expiry) |
 | Embeddings | Ollama `nomic-embed-text` via LangChain |
 | LLM explanations | Ollama `llama3.2:3b` |
-| Vector DB | ChromaDB (local, persistent) |
+| Vector DB | ChromaDB (local, persistent, cosine distance) |
 | Relational DB | SQLite (via SQLAlchemy) |
 
 ## Project structure
@@ -45,11 +45,12 @@ This project is fully local at runtime — backend, frontend, vector DB, and LLM
 │   │   └── schemas.py    # Pydantic request/response models
 │   ├── core/             # Business logic
 │   │   ├── comparison.py # Sentence splitting, similarity search, LLM explanation
-│   │   ├── ingestion.py  # PDF → ChromaDB ingestion pipeline
-│   │   └── embeddings.py # Ollama embedding wrapper
+│   │   ├── ingestion.py  # PDF → ChromaDB ingestion pipeline (500-char chunks, 200-char overlap)
+│   │   └── embeddings.py # Ollama embedding + ChromaDB init (cosine distance)
 │   ├── db/               # SQLAlchemy models & session
 │   ├── data/             # Runtime data (SQLite DB, ChromaDB, uploads)
-│   └── config.py         # Paths, JWT settings
+│   ├── config.py         # Paths, JWT settings
+│   └── reset_chroma.py   # Utility: clear ChromaDB for re-ingestion
 ├── frontend/
 │   ├── src/
 │   │   ├── api/client.ts          # Axios instance with JWT interceptor
