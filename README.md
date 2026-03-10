@@ -1,97 +1,83 @@
 # NSU Plagiarism Checker
 
-AI-powered plagiarism detection for academic PDFs using local embeddings and semantic similarity.  
-This project is fully local at runtime — backend, frontend, vector DB, and LLM all run on your machine.
+AI-powered plagiarism detection for academic PDFs using local embeddings and semantic similarity.
+This project is fully local at runtime: backend, frontend, SQLite, ChromaDB, and Ollama all run on your machine.
 
 ## Features
 
-- **Role-based access** — first registered user becomes admin; others are regular users
-- **Reference management** — upload PDFs into a global admin dataset or a private per-user dataset
-- **Per-check customization** — select specific reference files per check (unselected files stay in the DB)
-- **Sentence-level semantic similarity** — cosine-distance embedding comparison with exact-match text fallback
-- **iThenticate-style report viewer** — rendered PDF with color-coded highlight overlays and numbered source badges
-- **Downloadable annotated PDF** — highlighted PDF export via pdf-lib
-- **Check history** — saved reports accessible from the History page
-- **Dark mode** — system-aware with manual toggle
-- **LAN accessible** — Vite and FastAPI bind to `0.0.0.0` so teammates on the same network can connect
+- Role-based access: the first registered user becomes admin; later users are regular users.
+- Reference management: upload PDFs into a global admin dataset or a private per-user dataset.
+- Per-check customization: include specific reference files without deleting the rest from ChromaDB.
+- Sentence-level semantic similarity with exact-text fallback.
+- PDF report viewer with highlight overlays and numbered source badges.
+- Downloadable annotated PDFs.
+- Single-check and bulk-check history views.
+- Dark mode with manual toggle.
 
 ## Tech stack
 
 | Layer | Technology |
 |---|---|
 | Frontend | React 19, TypeScript 5.9, Vite 7, Tailwind CSS 4 |
-| PDF rendering | react-pdf 10 + pdfjs-dist 5.4.296 (pinned) |
+| PDF rendering | react-pdf 10 + pdfjs-dist 5.4.296 |
 | PDF annotation | pdf-lib 1.17 |
 | Animations | Framer Motion 12 |
-| HTTP client | Axios |
-| Backend | Python, FastAPI |
-| Auth | JWT (HS256, 24 h expiry) |
+| Backend | FastAPI + SQLAlchemy + SQLite |
+| Auth | JWT (HS256) |
 | Embeddings | Ollama `nomic-embed-text` via LangChain |
 | LLM explanations | Ollama `llama3.2:3b` |
-| Vector DB | ChromaDB (local, persistent, cosine distance) |
-| Relational DB | SQLite (via SQLAlchemy) |
+| Vector DB | ChromaDB with cosine distance |
 
 ## Project structure
 
-```
-├── backend/
-│   ├── api/              # FastAPI app, auth, route handlers
-│   │   ├── main.py       # App entry, middleware, routers
-│   │   ├── auth.py       # Register / login / JWT
-│   │   ├── routes/
-│   │   │   ├── check.py       # Plagiarism check + history endpoints
-│   │   │   └── references.py  # Upload / list / delete reference PDFs
-│   │   ├── deps.py       # Dependency injection (current user)
-│   │   └── schemas.py    # Pydantic request/response models
-│   ├── core/             # Business logic
-│   │   ├── comparison.py # Sentence splitting, similarity search, LLM explanation
-│   │   ├── ingestion.py  # PDF → ChromaDB ingestion pipeline (500-char chunks, 200-char overlap)
-│   │   └── embeddings.py # Ollama embedding + ChromaDB init (cosine distance)
-│   ├── db/               # SQLAlchemy models & session
-│   ├── data/             # Runtime data (SQLite DB, ChromaDB, uploads)
-│   ├── config.py         # Paths, JWT settings
-│   └── reset_chroma.py   # Utility: clear ChromaDB for re-ingestion
-├── frontend/
-│   ├── src/
-│   │   ├── api/client.ts          # Axios instance with JWT interceptor
-│   │   ├── components/
-│   │   │   ├── report/            # PDF viewer, source pane, summary banner
-│   │   │   ├── upload/            # Upload zone, dataset toggles
-│   │   │   ├── auth/              # Protected route wrapper
-│   │   │   ├── layout/            # Navbar, footer
-│   │   │   └── ui/                # Shared UI (modals, skeletons, etc.)
-│   │   ├── pages/                 # Route-level page components
-│   │   ├── context/               # Auth & theme React context
-│   │   ├── types/index.ts         # TypeScript interfaces
-│   │   └── utils/                 # Helpers (PDF annotation, animations)
-│   └── vite.config.ts             # Dev server, proxy, Tailwind plugin
-├── start.bat              # Windows: launch backend + frontend
-├── stop.bat               # Windows: stop backend + frontend
-├── AGENTS.md              # Agent / CI guidance
-└── README.md
+```text
+backend/
+  api/                  FastAPI app, auth, schemas, routes
+  core/                 comparison, ingestion, embeddings
+  db/                   SQLAlchemy models and session
+  data/                 SQLite DB, ChromaDB, generated reports, temp uploads
+  config.py             runtime paths and JWT settings
+  requirements.txt      backend runtime dependencies
+  reset_chroma.py       clear ChromaDB and re-upload references
+frontend/
+  src/api/              Axios client
+  src/components/       layout, upload, report, auth, shared UI
+  src/context/          auth and theme providers
+  src/lib/              shared animation variants
+  src/pages/            route-level pages
+  src/types/            frontend API types
+  src/utils/            report normalization and PDF annotation helpers
+  vite.config.ts        frontend dev server and API proxy
+start.bat               Windows launcher for backend + frontend
+stop.bat                Windows stop script for backend + frontend
+README.md               full project setup and troubleshooting
 ```
 
-## Quickstart (new laptop)
+## Clean-machine quickstart
 
-1. Install: Git, Python 3.11/3.12, Node.js 20+, Ollama
-2. Clone repo
-3. Install backend dependencies
-4. Install frontend dependencies
-5. Pull Ollama models once
-6. Run Ollama + backend + frontend
+1. Install Git, Python 3.11 or 3.12, Node.js 20+, and Ollama.
+2. Clone the repository.
+3. Create the backend virtual environment and install `backend/requirements.txt`.
+4. Install frontend dependencies with `npm ci`.
+5. Pull Ollama models once.
+6. Start Ollama, then the backend, then the frontend.
+7. Verify the backend health endpoint and the frontend login page open successfully.
 
 ## Prerequisites
 
-- **Git**
-- **Python**: 3.11 or 3.12 (recommended)
-- **Node.js**: 20+ (includes npm)
-- **Ollama**: https://ollama.ai
+- Git
+- Python 3.11 or 3.12
+- Node.js 20+ with npm
+- Ollama: https://ollama.ai
 
-Pull required models once:
+Recommended verification on a fresh laptop:
 
-```bash
-ollama pull nomic-embed-text
-ollama pull llama3.2:3b
+```powershell
+git --version
+python --version
+node --version
+npm --version
+ollama --version
 ```
 
 ## Setup
@@ -111,7 +97,14 @@ cd NSU-Plaigarism-Checker
 cd backend
 py -3.11 -m venv venv
 .\venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 pip install -r requirements.txt
+```
+
+If PowerShell blocks activation:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force
 ```
 
 #### macOS / Linux
@@ -120,8 +113,11 @@ pip install -r requirements.txt
 cd backend
 python3.11 -m venv venv
 source venv/bin/activate
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
+
+`backend/requirements.txt` now lists the direct runtime dependencies needed by the project rather than a full machine-specific freeze. `pip` will resolve the transitive packages during installation.
 
 ### 3) Frontend setup
 
@@ -130,24 +126,33 @@ cd frontend
 npm ci
 ```
 
+If `npm ci` fails because your branch does not have a lockfile, run `npm install` once and commit the generated `package-lock.json`.
+
+### 4) Pull Ollama models once
+
+```bash
+ollama pull nomic-embed-text
+ollama pull llama3.2:3b
+```
+
 ## Run the application
 
-Use 3 terminals.
+Use three terminals and start the services in this order.
 
-### Terminal A (Ollama)
+### Terminal A: Ollama
 
 ```bash
 ollama serve
 ```
 
-### Terminal B (Backend, port 8000)
+### Terminal B: Backend
 
 #### Windows (PowerShell)
 
 ```powershell
 cd backend
 .\venv\Scripts\Activate.ps1
-uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 #### macOS / Linux
@@ -155,42 +160,54 @@ uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
 ```bash
 cd backend
 source venv/bin/activate
-uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-### Terminal C (Frontend, port 5173)
+### Terminal C: Frontend
 
 ```bash
 cd frontend
 npm run dev
 ```
 
-Open:
+Open these URLs:
 
 - Frontend: http://localhost:5173
-- Backend API docs: http://127.0.0.1:8000/docs
-- Health check: http://127.0.0.1:8000/api/health
+- Backend docs: http://127.0.0.1:8000/docs
+- Backend health: http://127.0.0.1:8000/api/health
 
 ## Windows helper scripts
 
-From project root:
+From the project root:
 
-- `start.bat` — opens backend + frontend in separate cmd windows
-- `stop.bat` — kills both processes (by window title and listening port)
+- `start.bat`: starts backend and frontend in separate windows.
+- `stop.bat`: stops backend and frontend processes.
 
-> **Important:** `ollama serve` must already be running before you launch the backend.
-> The helper scripts do not start or stop Ollama.
+Important notes:
 
-## Team workflow (safe updates without breakage)
+- `ollama serve` must already be running before you start the backend.
+- `start.bat` now checks for a missing backend virtual environment or missing frontend dependencies and stops with a clear message instead of failing silently.
+- The helper scripts do not start or stop Ollama.
 
-### Daily update workflow
+## Verification checklist
+
+Use this after setting up a new laptop:
+
+1. Open `http://127.0.0.1:8000/api/health` and confirm it returns `{"status":"ok"...}`.
+2. Open `http://localhost:5173` and confirm the login page renders.
+3. Register an account.
+4. Upload a reference PDF.
+5. Run one plagiarism check.
+6. Open History and confirm the report is saved.
+
+## Updating an existing clone
 
 ```bash
 git checkout <your-branch>
 git pull
 ```
 
-Then reinstall only what changed:
+Then reinstall what may have changed:
 
 ```bash
 cd frontend
@@ -199,110 +216,84 @@ cd ../backend
 pip install -r requirements.txt
 ```
 
-### Commit workflow (recommended)
-
-Before committing:
-
-```bash
-# frontend
-cd frontend
-npm run build
-
-# backend (if backend changes made)
-cd ../backend
-python -m compileall .
-```
-
-Commit with focused changes:
-
-```bash
-git add <files>
-git commit -m "clear, scoped commit message"
-git push
-```
-
-### Branch sync guidance
-
-Use normal merge/pull by default.
-
-- Safe default:
-  - `git pull` (preserves history)
-- Force overwrite (advanced, destructive):
-  - `git reset --hard origin/<source-branch>`
-  - `git push --force`
-  - Use only when intentionally replacing a branch.
-
-## Dependency policy (important)
+## Dependency policy
 
 | Command | Use when | Result |
 |---|---|---|
-| `npm ci` | Normal setup, teammate sync, CI | Installs exactly from `package-lock.json` |
-| `npm install` | You intentionally update dependencies | Re-resolves and updates lockfile |
-| `npm audit fix` | Non-breaking security patch attempts | May update lockfile/package graph |
-| `npm audit fix --force` | Last resort only | Can introduce breaking changes |
+| `npm ci` | Normal setup, sync, CI | Installs exactly from `package-lock.json` |
+| `npm install` | Intentional frontend dependency changes | Updates dependency graph and lockfile |
+| `pip install -r requirements.txt` | Backend setup and sync | Installs backend runtime dependencies |
 
 Rules:
 
 - Keep `frontend/package-lock.json` committed.
-- Teammates should use `npm ci` to avoid dependency drift.
-- If you change dependencies, commit both:
-  - `frontend/package.json`
-  - `frontend/package-lock.json`
+- Use `npm ci` for reproducible frontend installs.
+- If frontend dependencies change, commit both `frontend/package.json` and `frontend/package-lock.json`.
 
-## First-time usage in app
+## First-time usage in the app
 
 1. Register an account.
-2. First registered account becomes `admin`.
-3. Upload references (global/private based on role).
-4. Run plagiarism check from the Check page.
-5. Optionally **customize** which reference files to include (Admin Global and My Private each have a "Customize" option).
+2. The first registered account becomes `admin`.
+3. Upload references into the global or private dataset.
+4. Run a single or bulk plagiarism check.
+5. Optionally customize which reference files are included for the check.
 6. View saved reports in History.
 
 ## API overview
 
 ### Auth
-- `POST /api/auth/register` - Register user (role auto-assigned by backend)
-- `POST /api/auth/login` - Login, return JWT token
-- `GET /api/auth/users` - Admin only
-- `POST /api/auth/promote?user_id=<id>` - Admin only
+
+- `POST /api/auth/register`
+- `POST /api/auth/login`
+- `GET /api/auth/users`
+- `POST /api/auth/promote?user_id=<id>`
+- `POST /api/auth/demote?user_id=<id>`
 
 ### References
-- `POST /api/references/upload` - Upload reference (`is_admin=true|false`)
-- `GET /api/references/mine` - My private references
-- `GET /api/references/global` - Global references
-- `DELETE /api/references/delete` - Delete from private dataset
-- `DELETE /api/references/delete-global` - Delete from global dataset (admin)
+
+- `POST /api/references/upload`
+- `GET /api/references/mine`
+- `GET /api/references/global`
+- `DELETE /api/references/delete`
+- `DELETE /api/references/delete-global`
 
 ### Checks
-- `POST /api/check/` - Run check (optional `admin_files`, `private_files` as JSON arrays to limit which files are queried)
-- `GET /api/check/history` - List check history
-- `GET /api/check/history/{report_id}` - Get saved report detail
+
+- `POST /api/check/`
+- `GET /api/check/history`
+- `GET /api/check/history/{report_id}`
+- `GET /api/check/history/{report_id}/pdf`
 
 ### System
-- `GET /` - Root status
-- `GET /api/health` - Health/version
 
-## Project data locations
+- `GET /`
+- `GET /api/health`
+
+## Local data locations
 
 - SQLite DB: `backend/data/nsu_plagiarism.db`
 - Chroma DB: `backend/data/chroma_db/`
-- Upload temp files: `backend/data/uploads/`
+- Generated checked PDFs: `backend/data/check_reports/`
+- Temporary uploads: `backend/data/uploads/`
 
-For a clean local reset, remove `backend/data/` (this deletes local DB/history/index data).
+## Clean reinstall / reset
+
+If an existing laptop has stale local state and you want a clean reset:
+
+1. Delete `backend/venv/` and recreate it.
+2. Run `npm ci` again in `frontend/`.
+3. If you want a clean embedding index, run `python reset_chroma.py` from `backend/`.
+4. Re-upload reference PDFs after resetting ChromaDB.
 
 ## Troubleshooting
 
-### `npm` not recognized
+### `npm` is not recognized
 
-- Install Node.js 20+ and reopen terminal.
-- Verify:
+- Install Node.js 20+.
+- Reopen the terminal.
+- Verify with `node -v` and `npm -v`.
 
-```powershell
-node -v
-npm -v
-```
-
-### PowerShell blocks venv activation
+### PowerShell blocks virtual environment activation
 
 Run once:
 
@@ -310,49 +301,33 @@ Run once:
 Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force
 ```
 
-Then reopen terminal and activate:
+### Vite proxy shows `ECONNREFUSED 127.0.0.1:8000`
 
-```powershell
-.\venv\Scripts\Activate.ps1
-```
+- The backend is not running.
+- Start it on `127.0.0.1:8000`.
+- Keep the frontend proxy target aligned with `frontend/vite.config.ts`.
 
-### venv not activating
+### Vite cannot resolve frontend imports
 
-- Confirm path:
-  - `backend\venv\Scripts\Activate.ps1`
-- If missing, recreate:
+- Run `npm ci` inside `frontend/`.
+- Restart `npm run dev` if Vite cached a stale module graph.
 
-```powershell
-cd backend
-py -3.11 -m venv venv
-```
+### Backend starts but plagiarism checks fail
 
-### Vulnerabilities appear after install
-
-This can happen even if install succeeds because audit databases change over time.
-
-Safe approach:
-
-```bash
-cd frontend
-npm audit
-npm audit fix
-npm run build
-```
-
-Avoid `npm audit fix --force` unless you are ready to handle breaking changes.
-
-### Frontend cannot reach backend
-
-- Ensure backend is running on `http://localhost:8000`.
-- Vite proxy is configured to forward `/api` to backend.
+- Make sure `ollama serve` is running.
+- Confirm the required models exist with `ollama list`.
+- Pull missing models with `ollama pull nomic-embed-text` and `ollama pull llama3.2:3b`.
 
 ### Reference upload fails
 
-- **File type**: Only PDFs are accepted.
-- **File size**: Max 20 MB per file.
-- **Global corpus**: Only admins can upload; use Admin Panel.
-- **Ollama**: Must be running (`ollama serve`) for embeddings; pull `nomic-embed-text` if missing.
+- Only PDF files are accepted.
+- Maximum file size is 20 MB per file.
+- Global uploads are admin-only.
+
+### History or bulk behavior looks outdated after backend changes
+
+- Restart the FastAPI server so startup migrations run.
+- Create a fresh bulk run after backend schema changes; older reports do not gain new metadata automatically.
 
 ## Contributors
 
