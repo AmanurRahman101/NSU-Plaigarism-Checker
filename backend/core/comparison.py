@@ -26,6 +26,11 @@ SOURCE_COLOR_PALETTE = [
     "#14b8a6",
 ]
 
+MIN_MATCH_PHRASE_WORDS = 4
+MIN_SENTENCE_WORDS_FOR_COVERAGE = 6
+COMMON_TEXT_SOURCE_THRESHOLD = 3
+COMMON_TEXT_MAX_WORDS = 12
+
 
 # ── Helpers ──────────────────────────────────────────────────────
 
@@ -55,6 +60,58 @@ def _normalize_for_comparison(text: str) -> str:
     """Normalize text for exact comparison: NFKC, lowercase, collapse whitespace."""
     text = unicodedata.normalize("NFKC", text)
     return re.sub(r"\s+", " ", text.strip().lower())
+
+
+def _tokenize_words(text: str) -> list[str]:
+    """Tokenize normalized text into lowercase word-like units."""
+    normalized = _normalize_for_comparison(text)
+    return re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)?", normalized)
+
+
+def _matched_word_stats(test_text: str, source_text: str) -> tuple[int, int, float]:
+    """Estimate copied coverage using exact contiguous word runs.
+
+    Words in the checked sentence only count as copied when they belong to an
+    exact contiguous phrase of at least ``MIN_MATCH_PHRASE_WORDS`` words found
+    in the source text. This behaves closer to iThenticate than sentence-level
+    semantic coverage.
+    """
+    test_tokens = _tokenize_words(test_text)
+    total_words = len(test_tokens)
+    if total_words == 0:
+        return 0, 0, 0.0
+
+    if total_words < MIN_SENTENCE_WORDS_FOR_COVERAGE:
+        return 0, total_words, 0.0
+
+    source_tokens = _tokenize_words(source_text)
+    if len(source_tokens) < MIN_MATCH_PHRASE_WORDS:
+        return 0, total_words, 0.0
+
+    positions_by_word: dict[str, list[int]] = {}
+    for index, token in enumerate(source_tokens):
+        positions_by_word.setdefault(token, []).append(index)
+
+    covered_positions: set[int] = set()
+    for test_start, token in enumerate(test_tokens):
+        for source_start in positions_by_word.get(token, []):
+            run_length = 0
+            while (
+                test_start + run_length < len(test_tokens)
+                and source_start + run_length < len(source_tokens)
+                and test_tokens[test_start + run_length]
+                == source_tokens[source_start + run_length]
+            ):
+                run_length += 1
+
+            if run_length >= MIN_MATCH_PHRASE_WORDS:
+                covered_positions.update(
+                    range(test_start, min(test_start + run_length, len(test_tokens)))
+                )
+
+    matched_words = len(covered_positions)
+    coverage_percent = round((matched_words / total_words) * 100, 2) if total_words else 0.0
+    return matched_words, total_words, coverage_percent
 
 
 def build_chroma_filter(
@@ -112,6 +169,7 @@ def _init_source_bucket(source_file: str, source_dataset: str) -> dict[str, Any]
         "sentence_ids": set(),
         "pages": set(),
         "similarities": [],
+        "matched_words": 0,
         "highest_similarity": 0.0,
         "preview_text": "",
     }
@@ -148,6 +206,7 @@ def _compare_sentences(
         candidates_by_source: dict[str, dict[str, Any]] = {}
 
         norm_sentence = _normalize_for_comparison(sentence)
+        sentence_word_count = len(_tokenize_words(sentence))
 
         # Group retrieved chunks by source so we can detect exact matches
         # that span a chunk boundary (sentence split across two chunks).
@@ -163,24 +222,44 @@ def _compare_sentences(
         for sid, texts in chunks_by_source.items():
             _concat_cache[sid] = _normalize_for_comparison(" ".join(texts))
 
+        exact_source_hits = {
+            sid for sid, source_text in _concat_cache.items() if norm_sentence in source_text
+        }
+        is_common_text = (
+            sentence_word_count <= COMMON_TEXT_MAX_WORDS
+            and len(exact_source_hits) >= COMMON_TEXT_SOURCE_THRESHOLD
+        )
+
         for doc, score in results:
             similarity, label = get_similarity_label(score)
 
             owner = str(doc.metadata.get("owner", "unknown"))
             source_file = os.path.basename(str(doc.metadata.get("source", "Unknown")))
             source_id = _source_key(owner, source_file)
+            combined_source_text = _concat_cache.get(source_id, "")
+            matched_words, total_words, coverage_percent = _matched_word_stats(
+                sentence,
+                combined_source_text or doc.page_content,
+            )
+            has_textual_evidence = matched_words >= MIN_MATCH_PHRASE_WORDS
 
             # Exact text matching: check the individual chunk first, then
             # fall back to the concatenated text from the same source so
             # that sentences straddling a chunk boundary are still caught.
             norm_chunk = _normalize_for_comparison(doc.page_content)
+            if is_common_text and source_id in exact_source_hits:
+                continue
             if norm_sentence in norm_chunk:
                 similarity = 100.0
                 label = "DIRECT_COPY"
-            elif norm_sentence in _concat_cache.get(source_id, ""):
+                matched_words = total_words
+                coverage_percent = 100.0
+            elif norm_sentence in combined_source_text:
                 similarity = 100.0
                 label = "DIRECT_COPY"
-            elif similarity < 30:
+                matched_words = total_words
+                coverage_percent = 100.0
+            elif not has_textual_evidence and similarity < 70:
                 continue
 
             candidate = {
@@ -191,6 +270,9 @@ def _compare_sentences(
                 "source_text": doc.page_content,
                 "similarity": similarity,
                 "label": label,
+                "matched_words": matched_words,
+                "total_words": total_words,
+                "coverage_percent": coverage_percent,
             }
 
             existing = candidates_by_source.get(source_id)
@@ -219,6 +301,9 @@ def _compare_sentences(
                 "source_page": primary["source_page"],
                 "similarity": primary["similarity"],
                 "label": primary["label"],
+                "matched_words": primary["matched_words"],
+                "total_words": primary["total_words"],
+                "coverage_percent": primary["coverage_percent"],
                 "alternatives": candidates,
             }
         )
@@ -265,6 +350,8 @@ def run_plagiarism_check(
     collected_pages: list[dict[str, Any]] = []
     source_overview_buckets: dict[str, dict[str, Any]] = {}
     all_source_buckets: dict[str, dict[str, Any]] = {}
+    total_words_all = 0
+    total_matched_words_all = 0
 
     for i, page in enumerate(pages):
         content = unicodedata.normalize("NFKC", page.page_content.strip())
@@ -276,6 +363,10 @@ def run_plagiarism_check(
             continue
 
         raw_matches = _compare_sentences(sentences, i + 1, chroma_filter)
+        total_words = sum(len(_tokenize_words(sentence)) for sentence in sentences)
+        matched_words = sum(m["matched_words"] for m in raw_matches)
+        total_words_all += total_words
+        total_matched_words_all += matched_words
 
         total_sentences = len(sentences)
         flagged_sentences = len(raw_matches)
@@ -294,6 +385,8 @@ def run_plagiarism_check(
                 "flagged_sentences": flagged_sentences,
                 "high_similarity": high_similarity,
                 "moderate_similarity": moderate_similarity,
+                "total_words": total_words,
+                "matched_words": matched_words,
                 "matches": matches_sorted,
             }
         )
@@ -306,6 +399,7 @@ def run_plagiarism_check(
             overview_bucket["sentence_ids"].add(m["match_id"])
             overview_bucket["pages"].add(i + 1)
             overview_bucket["similarities"].append(m["similarity"])
+            overview_bucket["matched_words"] += m["matched_words"]
             overview_bucket["highest_similarity"] = max(
                 overview_bucket["highest_similarity"], m["similarity"]
             )
@@ -322,6 +416,7 @@ def run_plagiarism_check(
                 source_bucket["sentence_ids"].add(m["match_id"])
                 source_bucket["pages"].add(i + 1)
                 source_bucket["similarities"].append(candidate["similarity"])
+                source_bucket["matched_words"] += candidate["matched_words"]
                 source_bucket["highest_similarity"] = max(
                     source_bucket["highest_similarity"], candidate["similarity"]
                 )
@@ -346,8 +441,8 @@ def run_plagiarism_check(
         }
 
     def build_summary(source_id: str, bucket: dict[str, Any]) -> dict[str, Any]:
-        denominator = total_sentences_all or 1
-        contribution = round((len(bucket["sentence_ids"]) / denominator) * 100, 2)
+        denominator = total_words_all or 1
+        contribution = round((bucket["matched_words"] / denominator) * 100, 2)
         registry = source_registry[source_id]
         return {
             "source_id": source_id,
@@ -429,9 +524,9 @@ def run_plagiarism_check(
             }
         )
     overall_plagiarism = 0.0
-    if total_sentences_all > 0:
+    if total_words_all > 0:
         overall_plagiarism = round(
-            (total_flagged_all / total_sentences_all) * 100, 2
+            (total_matched_words_all / total_words_all) * 100, 2
         )
 
     return {
