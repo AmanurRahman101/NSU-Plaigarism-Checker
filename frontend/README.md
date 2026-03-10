@@ -2,6 +2,8 @@
 
 React + TypeScript + Vite frontend for the NSU Plagiarism Checker.
 
+Use the root README for full project setup on a new laptop, including backend installation, Ollama model setup, service startup order, and troubleshooting.
+
 ## Stack
 
 - **React 19** with TypeScript 5.9
@@ -39,4 +41,5 @@ Override with the `VITE_API_PROXY_TARGET` env var if needed.
 | `src/api/client.ts` | Axios instance with auth interceptor |
 | `src/context/` | React context providers (Auth, Theme) |
 | `src/types/index.ts` | Shared TypeScript interfaces |
-| `src/utils/` | Helpers (PDF annotation, animations) |
+| `src/utils/` | Helpers (PDF annotation, report normalization) |
+| `src/lib/` | Shared animation variants |
