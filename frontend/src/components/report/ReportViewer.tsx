@@ -118,7 +118,7 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
         </div>
       </motion.div>
 
-      <div className="grid gap-4 min-h-[700px] xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_22rem] xl:h-[82vh] xl:max-h-[82vh] xl:min-h-0 xl:items-stretch">
+      <div className="grid gap-4 min-h-[700px] xl:grid-cols-[minmax(0,7fr)_minmax(18rem,3fr)] xl:h-[82vh] xl:max-h-[82vh] xl:min-h-0 xl:items-stretch">
         <motion.div className="glass rounded-[1.75rem] overflow-hidden shadow-lg min-h-[560px] xl:min-h-0 xl:h-full" initial={{ opacity: 0, x: -18 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.25, duration: 0.45 }}>
           <PdfDocumentPane
             pdfUrl={pdfUrl}
@@ -135,6 +135,7 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
         <motion.div className="glass rounded-[1.75rem] overflow-hidden shadow-lg min-h-[560px] xl:min-h-0 xl:h-full" initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3, duration: 0.45 }}>
           <SourcePane
             report={report}
+            activeMatch={activeMatch}
             selectedSourceId={selectedSourceId}
             onSelectSource={focusSource}
           />

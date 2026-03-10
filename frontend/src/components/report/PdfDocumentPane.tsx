@@ -324,16 +324,7 @@ function PageHighlights({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
     >
-      <div className="px-4 sm:px-5 py-2.5 flex items-center gap-3 bg-white/75 dark:bg-zinc-950/60 border border-slate-200/80 dark:border-white/10 rounded-t-[1.3rem]">
-        <div className="inline-flex items-center justify-center min-w-8 h-8 rounded-lg bg-slate-800 text-white dark:bg-white dark:text-slate-900 text-xs font-semibold px-2">
-          P{page.page}
-        </div>
-        <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300">
-          <span className="font-semibold text-slate-900 dark:text-zinc-100">{page.flagged_sentences}</span> flagged passages on this page
-        </p>
-      </div>
-
-      <div className="rounded-b-[1.3rem] border-x border-b border-slate-200/80 dark:border-white/10 bg-[#d6d9de] dark:bg-[#111317] px-3 py-4 sm:px-5 sm:py-5">
+      <div className="rounded-[1.3rem] border border-slate-200/80 dark:border-white/10 bg-[#d6d9de] dark:bg-[#111317] px-3 py-4 sm:px-5 sm:py-5">
         <div ref={pageShellRef} className="relative report-pdf-shell mx-auto" style={{ width: surfaceMetrics.width }}>
           <Page
             pageNumber={page.page}
