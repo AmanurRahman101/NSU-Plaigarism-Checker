@@ -354,7 +354,7 @@ export default function History() {
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: index * 0.03 }}
-                    className="p-4 sm:p-6 hover:bg-slate-50 dark:hover:bg-zinc-800/50/50 transition-colors group"
+                    className="p-4 sm:p-6 hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition-colors group"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="flex items-start gap-4">
@@ -413,7 +413,7 @@ export default function History() {
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: index * 0.03 }}
-                    className="p-4 sm:p-6 hover:bg-slate-50 dark:hover:bg-zinc-800/50/50 transition-colors"
+                    className="p-4 sm:p-6 hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition-colors"
                   >
                     <div className="flex flex-col gap-4">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
