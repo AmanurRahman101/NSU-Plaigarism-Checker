@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { BarChart3, FileStack } from "lucide-react";
-import type { PlagiarismReport, SourceSummary } from "../../types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BarChart3, ChevronDown, ChevronRight, FileStack } from "lucide-react";
+import type { PlagiarismReport, SentenceMatch, SourceSummary } from "../../types";
 
 interface Props {
   report: PlagiarismReport;
+  activeMatch: SentenceMatch | null;
   selectedSourceId: string | null;
   onSelectSource: (sourceId: string | null) => void;
 }
@@ -15,43 +16,115 @@ const tabs: Array<{ key: TabKey; label: string; icon: typeof BarChart3 }> = [
   { key: "all-sources", label: "All Sources", icon: FileStack },
 ];
 
+function normalizeSnippet(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
 function SourceCard({
   source,
   selected,
   onClick,
+  snippets,
+  activeMatchId,
 }: {
   source: SourceSummary;
   selected: boolean;
   onClick: () => void;
+  snippets: SentenceMatch[];
+  activeMatchId: string | null;
 }) {
+  const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selected) {
+      setExpandedMatchId(null);
+      return;
+    }
+
+    if (activeMatchId && snippets.some((snippet) => snippet.match_id === activeMatchId)) {
+      setExpandedMatchId(activeMatchId);
+    }
+  }, [activeMatchId, selected, snippets]);
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <div
       data-source-id={source.source_id}
       className={`w-full text-left border-b transition-all ${selected ? "bg-white dark:bg-zinc-900/70" : "bg-slate-50/80 dark:bg-zinc-950/35 hover:bg-white dark:hover:bg-zinc-900/50"}`}
     >
-      <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_3.25rem] items-start gap-3 px-4 py-4">
-        <span className="inline-flex items-center justify-center shrink-0 w-8 h-8 rounded-md text-sm font-bold text-white shadow-sm" style={{ backgroundColor: source.source_color }}>
-          {source.source_number}
-        </span>
-        <div className="min-w-0">
-          <p className="text-[11px] uppercase tracking-[0.14em] text-slate-400 dark:text-zinc-500">{source.source_dataset}</p>
-          <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-zinc-100 truncate">{source.source_file}</p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">{source.matched_sentences} matches · Pages {source.matched_pages.join(", ")}</p>
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400 line-clamp-2">{source.preview_text}</p>
+      <button
+        type="button"
+        onClick={onClick}
+        className="w-full text-left"
+      >
+        <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_4.5rem] items-start gap-3 px-4 py-4">
+          <span className="inline-flex items-center justify-center shrink-0 w-8 h-8 rounded-md text-sm font-bold text-white shadow-sm" style={{ backgroundColor: source.source_color }}>
+            {source.source_number}
+          </span>
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-[0.14em] text-slate-400 dark:text-zinc-500">{source.source_dataset}</p>
+            <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-zinc-100 truncate">{source.source_file}</p>
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">{source.matched_sentences} matches · Pages {source.matched_pages.join(", ")}</p>
+          </div>
+          <div className="flex items-start justify-end gap-2 pt-0.5">
+            <div className="text-right">
+              <p className="text-3xl leading-none font-semibold text-slate-900 dark:text-zinc-100">{Math.round(source.contribution_percent)}%</p>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">top match</p>
+            </div>
+            <span className="mt-0.5 text-slate-400 dark:text-zinc-500">
+              {selected ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            </span>
+          </div>
         </div>
-        <div className="text-right pt-0.5">
-          <p className="text-3xl leading-none font-semibold text-slate-900 dark:text-zinc-100">{Math.round(source.contribution_percent)}%</p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">top match</p>
+      </button>
+
+      {selected && snippets.length > 0 ? (
+        <div className="px-4 pb-4 pl-[4.75rem] space-y-2.5">
+          {snippets.map((snippet) => {
+            const isExpanded = expandedMatchId === snippet.match_id;
+            return (
+              <div
+                key={snippet.match_id}
+                className="overflow-hidden rounded-xl border border-slate-200/80 bg-white/80 dark:border-white/10 dark:bg-zinc-950/55"
+              >
+                <button
+                  type="button"
+                  onClick={() => setExpandedMatchId((current) => current === snippet.match_id ? null : snippet.match_id)}
+                  className="flex w-full items-start gap-3 px-3 py-2.5 text-left"
+                >
+                  <span className="mt-0.5 text-slate-400 dark:text-zinc-500">
+                    {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-zinc-500">
+                      Source page {snippet.source_page}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
+                      {Math.round(snippet.similarity)}% similarity
+                    </p>
+                  </div>
+                </button>
+
+                {isExpanded ? (
+                  <div className="px-3 pb-3 pl-10">
+                    <div className="border-l-2 pl-3" style={{ borderColor: source.source_color }}>
+                      <p className="text-[12px] leading-relaxed text-slate-600 dark:text-zinc-300">
+                        "{normalizeSnippet(snippet.source_text)}"
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
-      </div>
-    </button>
+      ) : null}
+    </div>
   );
 }
 
 export default function SourcePane({
   report,
+  activeMatch,
   selectedSourceId,
   onSelectSource,
 }: Props) {
@@ -59,6 +132,32 @@ export default function SourcePane({
   const listRef = useRef<HTMLDivElement>(null);
 
   const activeSources = tab === "overview" ? report.source_overview : report.all_sources;
+
+  const snippetsBySource = useMemo(() => {
+    const map = new Map<string, SentenceMatch[]>();
+    for (const page of report.pages) {
+      for (const match of page.matches) {
+        if (!normalizeSnippet(match.source_text)) {
+          continue;
+        }
+        const list = map.get(match.source_id) ?? [];
+        list.push(match);
+        map.set(match.source_id, list);
+      }
+    }
+    // Keep only the top 3 highest-similarity unique source excerpts per source.
+    for (const [id, list] of map) {
+      const uniqueBySourceText = list
+        .sort((a, b) => b.similarity - a.similarity)
+        .filter((match, index, matches) => {
+          const snippet = normalizeSnippet(match.source_text);
+          return matches.findIndex((candidate) => normalizeSnippet(candidate.source_text) === snippet) === index;
+        })
+        .slice(0, 3);
+      map.set(id, uniqueBySourceText);
+    }
+    return map;
+  }, [report.pages]);
 
   // Auto-scroll to the selected source card
   useEffect(() => {
@@ -112,6 +211,8 @@ export default function SourcePane({
             source={source}
             selected={selectedSourceId === source.source_id}
             onClick={() => onSelectSource(source.source_id === selectedSourceId ? null : source.source_id)}
+            snippets={snippetsBySource.get(source.source_id) ?? []}
+            activeMatchId={selectedSourceId === source.source_id ? activeMatch?.match_id ?? null : null}
           />
         ))}
       </div>
