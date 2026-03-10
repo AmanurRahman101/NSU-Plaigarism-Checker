@@ -24,6 +24,9 @@ echo       Frontend stopped.
 echo.
 echo ============================================
 echo   All servers stopped.
+echo   NOTE: "ollama serve" is not stopped by
+echo         this script. Close it manually if
+echo         needed.
 echo ============================================
 echo.
 pause

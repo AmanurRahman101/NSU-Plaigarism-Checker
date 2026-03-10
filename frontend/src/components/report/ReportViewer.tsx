@@ -1,164 +1,145 @@
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { AlertTriangle, CheckCircle2, Info, FileText } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { motion } from "framer-motion";
+import { Download, FileStack, LoaderCircle } from "lucide-react";
 import type { PlagiarismReport, SentenceMatch } from "../../types";
+import { annotatePdf } from "../../utils/annotatePdf";
 import SummaryBanner from "./SummaryBanner";
-import DocumentPane from "./DocumentPane";
 import SourcePane from "./SourcePane";
-import ResizableSplit from "../ui/ResizableSplit";
+import LegacyReportViewer from "./LegacyReportViewer";
+import PdfDocumentPane from "./PdfDocumentPane";
 
 interface Props {
   report: PlagiarismReport;
+  pdfUrl?: string | null;
 }
 
-const legendItems = [
-  { color: "bg-red-500", bg: "bg-red-50 dark:bg-red-900/20", label: "Direct Copy", range: "90%+", icon: AlertTriangle },
-  { color: "bg-orange-500", bg: "bg-orange-50 dark:bg-orange-900/20", label: "High", range: "70-89%", icon: AlertTriangle },
-  { color: "bg-amber-500", bg: "bg-amber-50 dark:bg-amber-900/20", label: "Moderate", range: "50-69%", icon: Info },
-  { color: "bg-blue-500", bg: "bg-blue-50 dark:bg-blue-900/20", label: "Low", range: "30-49%", icon: Info },
-];
-
-export default function ReportViewer({ report }: Props) {
+export default function ReportViewer({ report, pdfUrl }: Props) {
   const [activeMatch, setActiveMatch] = useState<SentenceMatch | null>(null);
+  const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+
+  const handleDownload = useCallback(async () => {
+    if (!pdfUrl || downloading) return;
+    setDownloading(true);
+    try {
+      const response = await fetch(pdfUrl);
+      const pdfBytes = await response.arrayBuffer();
+      const annotated = await annotatePdf(pdfBytes, report.pages);
+      const blob = new Blob([annotated.buffer as ArrayBuffer], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const baseName = report.document_name.replace(/\.pdf$/i, "");
+      a.download = `${baseName}_annotated.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Failed to generate annotated PDF:", err);
+    } finally {
+      setDownloading(false);
+    }
+  }, [pdfUrl, report, downloading]);
+
+  const sourceLegend = useMemo(
+    () => report.source_overview.slice(0, 6),
+    [report.source_overview],
+  );
+
+  const focusSource = (sourceId: string | null) => {
+    setSelectedSourceId(sourceId);
+    if (!sourceId) {
+      return;
+    }
+
+    const nextMatch = report.pages
+      .flatMap((page) => page.matches)
+      .find((match) => match.source_id === sourceId);
+
+    if (nextMatch) {
+      setActiveMatch(nextMatch);
+    }
+  };
+
+  if (!pdfUrl) {
+    return <LegacyReportViewer report={report} />;
+  }
 
   return (
-    <motion.div 
-      className="space-y-6"
+    <motion.div
+      className="space-y-5"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.4 }}
     >
       <SummaryBanner report={report} />
 
-      {/* Legend */}
-      <motion.div 
-        className="flex flex-wrap gap-2 sm:gap-3"
+      <motion.div
+        className="glass rounded-2xl p-4 sm:p-5"
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
       >
-        {legendItems.map((item, index) => {
-          return (
-            <motion.div
-              key={item.label}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl ${item.bg} border border-transparent hover:border-slate-200 dark:hover:border-white/20 transition-colors cursor-help`}
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.2 + index * 0.05 }}
-              whileHover={{ scale: 1.02 }}
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-zinc-100">
+              <FileStack className="w-4 h-4" />
+              Match Map
+            </div>
+            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+              The numbered sources below mirror the highlights rendered directly on the uploaded PDF.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={downloading}
+              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-white dark:border-white/10 dark:bg-zinc-900/50 dark:text-zinc-200 dark:hover:border-white/20 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <div className={`w-3 h-3 rounded-full ${item.color}`} />
-              <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
-                {item.label}
-              </span>
-              <span className="text-xs text-slate-500 dark:text-zinc-400">
-                {item.range}
-              </span>
-            </motion.div>
-          );
-        })}
+              {downloading ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              {downloading ? "Generating…" : "Download Annotated PDF"}
+            </button>
+            <div className="w-px h-5 bg-slate-200 dark:bg-white/10 mx-1 hidden lg:block" />
+            {sourceLegend.map((source) => (
+              <button
+                key={source.source_id}
+                type="button"
+                onClick={() => focusSource(selectedSourceId === source.source_id ? null : source.source_id)}
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs transition-colors ${selectedSourceId === source.source_id ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900" : "border-slate-200 bg-white/80 text-slate-600 hover:border-slate-300 dark:border-white/10 dark:bg-zinc-900/50 dark:text-zinc-300 dark:hover:border-white/20"}`}
+              >
+                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-semibold text-white" style={{ backgroundColor: source.source_color }}>
+                  {source.source_number}
+                </span>
+                <span className="max-w-[10rem] truncate">{source.source_file}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       </motion.div>
 
-      {/* Source pane content — shared between mobile and desktop */}
-      {(() => {
-        const sourcePaneContent = (
-          <AnimatePresence mode="wait">
-            {activeMatch ? (
-              <motion.div
-                key="source"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="flex-1 min-h-0 overflow-y-auto"
-              >
-                <SourcePane match={activeMatch} />
-              </motion.div>
-            ) : (
-              <motion.div
-                key="empty"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="flex-1 min-h-0 flex flex-col items-center justify-center p-8 text-center"
-              >
-                <motion.div
-                  className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mb-4"
-                  animate={{ scale: [1, 1.05, 1], rotate: [0, 5, -5, 0] }}
-                  transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-                >
-                  <CheckCircle2 className="w-8 h-8 text-slate-400 dark:text-zinc-500" />
-                </motion.div>
-                <p className="text-slate-600 dark:text-zinc-400 font-medium mb-1">
-                  Select a highlighted sentence
-                </p>
-                <p className="text-sm text-slate-500 dark:text-zinc-500">
-                  Click any highlighted text in the document to view its source and AI analysis
-                </p>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        );
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_22rem] min-h-[700px]">
+        <motion.div className="glass rounded-[1.75rem] overflow-hidden shadow-lg min-h-[560px]" initial={{ opacity: 0, x: -18 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.25, duration: 0.45 }}>
+          <PdfDocumentPane
+            pdfUrl={pdfUrl}
+            pages={report.pages}
+            activeMatch={activeMatch}
+            selectedSourceId={selectedSourceId}
+            onSelectMatch={(match) => {
+              setActiveMatch(match);
+              setSelectedSourceId(match.source_id);
+            }}
+          />
+        </motion.div>
 
-        const docHeader = (
-          <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-zinc-800/50 flex items-center gap-2 flex-shrink-0">
-            <FileText className="w-4 h-4 text-slate-500" />
-            <span className="text-sm font-medium text-slate-700 dark:text-zinc-300">Document Analysis</span>
-            <span className="ml-auto text-xs text-slate-500">{report.total_pages} pages · {report.total_sentences} sentences</span>
-          </div>
-        );
-
-        return (
-          <>
-            {/* Mobile: stacked */}
-            <div className="flex flex-col gap-4 min-h-[400px] lg:hidden">
-              <motion.div
-                className="glass rounded-2xl overflow-hidden shadow-lg"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3, duration: 0.4 }}
-              >
-                {docHeader}
-                <DocumentPane report={report} activeMatch={activeMatch} onSelectMatch={setActiveMatch} />
-              </motion.div>
-              <motion.div
-                className="glass rounded-2xl overflow-hidden shadow-lg flex flex-col min-h-[280px]"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4, duration: 0.4 }}
-              >
-                {sourcePaneContent}
-              </motion.div>
-            </div>
-
-            {/* Desktop: resizable drag-to-split */}
-            <div className="hidden lg:block min-h-[600px]">
-              <ResizableSplit
-                left={
-                  <motion.div
-                    className="glass rounded-2xl overflow-hidden shadow-lg h-full flex flex-col"
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.3, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    {docHeader}
-                    <DocumentPane report={report} activeMatch={activeMatch} onSelectMatch={setActiveMatch} />
-                  </motion.div>
-                }
-                right={
-                  <motion.div
-                    className="glass rounded-2xl overflow-hidden shadow-lg h-full flex flex-col"
-                    initial={{ opacity: 0, x: 20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.4, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    {sourcePaneContent}
-                  </motion.div>
-                }
-              />
-            </div>
-          </>
-        );
-      })()}
+        <motion.div className="glass rounded-[1.75rem] overflow-hidden shadow-lg min-h-[560px]" initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3, duration: 0.45 }}>
+          <SourcePane
+            report={report}
+            selectedSourceId={selectedSourceId}
+            onSelectSource={focusSource}
+          />
+        </motion.div>
+      </div>
     </motion.div>
   );
 }

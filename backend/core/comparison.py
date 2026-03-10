@@ -8,18 +8,33 @@ admin-only / user-only / both.
 
 import os
 import re
+import unicodedata
 from typing import Any
 
 from langchain_community.document_loaders import PyPDFLoader
 from core.embeddings import get_vector_db, get_llm
 
 
+SOURCE_COLOR_PALETTE = [
+    "#ef4444",
+    "#f97316",
+    "#f59e0b",
+    "#0ea5e9",
+    "#10b981",
+    "#8b5cf6",
+    "#ec4899",
+    "#14b8a6",
+]
+
+
 # ── Helpers ──────────────────────────────────────────────────────
 
 def split_into_sentences(text: str) -> list[str]:
-    """Split text into sentences, discarding fragments < 20 chars."""
-    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
-    return [s.strip() for s in sentences if len(s.strip()) > 20]
+    """Split text into sentences, discarding fragments < 10 chars."""
+    # Collapse whitespace (incl. newlines) so sentence-boundary regex works reliably
+    text = re.sub(r"\s+", " ", text.strip())
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    return [s.strip() for s in sentences if len(s.strip()) >= 10]
 
 
 def get_similarity_label(score: float) -> tuple[float, str]:
@@ -34,6 +49,12 @@ def get_similarity_label(score: float) -> tuple[float, str]:
     if similarity >= 30:
         return similarity, "LOW_SIMILARITY"
     return similarity, "MINIMAL_MATCH"
+
+
+def _normalize_for_comparison(text: str) -> str:
+    """Normalize text for exact comparison: NFKC, lowercase, collapse whitespace."""
+    text = unicodedata.normalize("NFKC", text)
+    return re.sub(r"\s+", " ", text.strip().lower())
 
 
 def build_chroma_filter(
@@ -76,6 +97,37 @@ def build_chroma_filter(
     return {"$or": parts}
 
 
+def _dataset_label(owner: str) -> str:
+    return "Admin Global" if owner == "admin" else "My Private"
+
+
+def _source_key(owner: str, source_file: str) -> str:
+    return f"{owner}:{source_file}"
+
+
+def _init_source_bucket(source_file: str, source_dataset: str) -> dict[str, Any]:
+    return {
+        "source_file": source_file,
+        "source_dataset": source_dataset,
+        "sentence_ids": set(),
+        "pages": set(),
+        "similarities": [],
+        "highest_similarity": 0.0,
+        "preview_text": "",
+    }
+
+
+def _sort_source_buckets(items: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, dict[str, Any]]]:
+    return sorted(
+        items,
+        key=lambda item: (
+            -len(item[1]["sentence_ids"]),
+            -item[1]["highest_similarity"],
+            item[1]["source_file"].lower(),
+        ),
+    )
+
+
 # ── Core comparison logic ────────────────────────────────────────
 
 def _compare_sentences(
@@ -87,26 +139,89 @@ def _compare_sentences(
     vector_db = get_vector_db()
     matches: list[dict] = []
 
-    search_kwargs: dict[str, Any] = {"k": 1}
+    search_kwargs: dict[str, Any] = {"k": 10}
     if chroma_filter:
         search_kwargs["filter"] = chroma_filter
 
-    for sentence in test_sentences:
+    for sentence_index, sentence in enumerate(test_sentences):
         results = vector_db.similarity_search_with_score(sentence, **search_kwargs)
+        candidates_by_source: dict[str, dict[str, Any]] = {}
+
+        norm_sentence = _normalize_for_comparison(sentence)
+
+        # Group retrieved chunks by source so we can detect exact matches
+        # that span a chunk boundary (sentence split across two chunks).
+        chunks_by_source: dict[str, list[str]] = {}
+        for doc, _score in results:
+            owner = str(doc.metadata.get("owner", "unknown"))
+            source_file = os.path.basename(str(doc.metadata.get("source", "Unknown")))
+            sid = _source_key(owner, source_file)
+            chunks_by_source.setdefault(sid, []).append(doc.page_content)
+
+        # Pre-compute concatenated + normalised text per source (once).
+        _concat_cache: dict[str, str] = {}
+        for sid, texts in chunks_by_source.items():
+            _concat_cache[sid] = _normalize_for_comparison(" ".join(texts))
+
         for doc, score in results:
             similarity, label = get_similarity_label(score)
-            if similarity >= 30:
-                matches.append(
-                    {
-                        "test_sentence": sentence,
-                        "source_text": doc.page_content,
-                        "source_file": doc.metadata.get("source", "Unknown"),
-                        "source_page": int(doc.metadata.get("page", 0)),
-                        "similarity": similarity,
-                        "label": label,
-                        "page": page_num,
-                    }
-                )
+
+            owner = str(doc.metadata.get("owner", "unknown"))
+            source_file = os.path.basename(str(doc.metadata.get("source", "Unknown")))
+            source_id = _source_key(owner, source_file)
+
+            # Exact text matching: check the individual chunk first, then
+            # fall back to the concatenated text from the same source so
+            # that sentences straddling a chunk boundary are still caught.
+            norm_chunk = _normalize_for_comparison(doc.page_content)
+            if norm_sentence in norm_chunk:
+                similarity = 100.0
+                label = "DIRECT_COPY"
+            elif norm_sentence in _concat_cache.get(source_id, ""):
+                similarity = 100.0
+                label = "DIRECT_COPY"
+            elif similarity < 30:
+                continue
+
+            candidate = {
+                "source_id": source_id,
+                "source_file": source_file,
+                "source_dataset": _dataset_label(owner),
+                "source_page": int(doc.metadata.get("page", 0)),
+                "source_text": doc.page_content,
+                "similarity": similarity,
+                "label": label,
+            }
+
+            existing = candidates_by_source.get(source_id)
+            if existing is None or similarity > existing["similarity"]:
+                candidates_by_source[source_id] = candidate
+
+        if not candidates_by_source:
+            continue
+
+        candidates = sorted(
+            candidates_by_source.values(),
+            key=lambda item: item["similarity"],
+            reverse=True,
+        )
+        primary = candidates[0]
+        matches.append(
+            {
+                "match_id": f"page-{page_num}-sentence-{sentence_index}",
+                "sentence_index": sentence_index,
+                "page": page_num,
+                "test_sentence": sentence,
+                "source_text": primary["source_text"],
+                "source_id": primary["source_id"],
+                "source_dataset": primary["source_dataset"],
+                "source_file": primary["source_file"],
+                "source_page": primary["source_page"],
+                "similarity": primary["similarity"],
+                "label": primary["label"],
+                "alternatives": candidates,
+            }
+        )
     return matches
 
 
@@ -147,10 +262,12 @@ def run_plagiarism_check(
     pages = loader.load()
     document_name = original_filename or os.path.basename(file_path)
 
-    page_results: list[dict] = []
+    collected_pages: list[dict[str, Any]] = []
+    source_overview_buckets: dict[str, dict[str, Any]] = {}
+    all_source_buckets: dict[str, dict[str, Any]] = {}
 
     for i, page in enumerate(pages):
-        content = page.page_content.strip()
+        content = unicodedata.normalize("NFKC", page.page_content.strip())
         if not content or len(content) < 50:
             continue
 
@@ -166,42 +283,151 @@ def run_plagiarism_check(
         moderate_similarity = len(
             [m for m in raw_matches if 50 <= m["similarity"] < 70]
         )
-
-        # Build match dicts (with optional AI explanation for the top hit)
         matches_sorted = sorted(
-            raw_matches, key=lambda x: x["similarity"], reverse=True
+            raw_matches, key=lambda x: (x["sentence_index"], -x["similarity"])
         )
-        match_dicts: list[dict] = []
-        for idx, m in enumerate(matches_sorted):
-            ai_explanation = None
-            if idx == 0 and m["similarity"] >= 50:
-                ai_explanation = _ai_explain(m["test_sentence"], m["source_text"])
 
-            match_dicts.append(
-                {
-                    "test_sentence": m["test_sentence"],
-                    "source_text": m["source_text"][:300],
-                    "source_file": os.path.basename(str(m["source_file"])),
-                    "source_page": m["source_page"],
-                    "similarity": m["similarity"],
-                    "label": m["label"],
-                    "ai_explanation": ai_explanation,
-                }
-            )
-
-        page_results.append(
+        collected_pages.append(
             {
                 "page": i + 1,
                 "total_sentences": total_sentences,
                 "flagged_sentences": flagged_sentences,
                 "high_similarity": high_similarity,
                 "moderate_similarity": moderate_similarity,
-                "matches": match_dicts,
+                "matches": matches_sorted,
             }
         )
 
-    total_sentences_all = sum(p["total_sentences"] for p in page_results)
-    total_flagged_all = sum(p["flagged_sentences"] for p in page_results)
+        for m in matches_sorted:
+            overview_bucket = source_overview_buckets.setdefault(
+                m["source_id"],
+                _init_source_bucket(m["source_file"], m["source_dataset"]),
+            )
+            overview_bucket["sentence_ids"].add(m["match_id"])
+            overview_bucket["pages"].add(i + 1)
+            overview_bucket["similarities"].append(m["similarity"])
+            overview_bucket["highest_similarity"] = max(
+                overview_bucket["highest_similarity"], m["similarity"]
+            )
+            if not overview_bucket["preview_text"]:
+                overview_bucket["preview_text"] = m["source_text"][:220]
+
+            for candidate in m["alternatives"]:
+                source_bucket = all_source_buckets.setdefault(
+                    candidate["source_id"],
+                    _init_source_bucket(
+                        candidate["source_file"], candidate["source_dataset"]
+                    ),
+                )
+                source_bucket["sentence_ids"].add(m["match_id"])
+                source_bucket["pages"].add(i + 1)
+                source_bucket["similarities"].append(candidate["similarity"])
+                source_bucket["highest_similarity"] = max(
+                    source_bucket["highest_similarity"], candidate["similarity"]
+                )
+                if not source_bucket["preview_text"]:
+                    source_bucket["preview_text"] = candidate["source_text"][:220]
+
+    total_sentences_all = sum(p["total_sentences"] for p in collected_pages)
+    total_flagged_all = sum(p["flagged_sentences"] for p in collected_pages)
+
+    ordered_source_keys: list[str] = []
+    for source_id, _ in _sort_source_buckets(list(source_overview_buckets.items())):
+        ordered_source_keys.append(source_id)
+    for source_id, _ in _sort_source_buckets(list(all_source_buckets.items())):
+        if source_id not in ordered_source_keys:
+            ordered_source_keys.append(source_id)
+
+    source_registry: dict[str, dict[str, Any]] = {}
+    for index, source_id in enumerate(ordered_source_keys, start=1):
+        source_registry[source_id] = {
+            "source_number": index,
+            "source_color": SOURCE_COLOR_PALETTE[(index - 1) % len(SOURCE_COLOR_PALETTE)],
+        }
+
+    def build_summary(source_id: str, bucket: dict[str, Any]) -> dict[str, Any]:
+        denominator = total_sentences_all or 1
+        contribution = round((len(bucket["sentence_ids"]) / denominator) * 100, 2)
+        registry = source_registry[source_id]
+        return {
+            "source_id": source_id,
+            "source_number": registry["source_number"],
+            "source_color": registry["source_color"],
+            "source_file": bucket["source_file"],
+            "source_dataset": bucket["source_dataset"],
+            "matched_sentences": len(bucket["sentence_ids"]),
+            "matched_pages": sorted(bucket["pages"]),
+            "contribution_percent": contribution,
+            "average_similarity": round(
+                sum(bucket["similarities"]) / len(bucket["similarities"]), 2
+            ) if bucket["similarities"] else 0.0,
+            "highest_similarity": round(bucket["highest_similarity"], 2),
+            "preview_text": bucket["preview_text"],
+        }
+
+    source_overview = [
+        build_summary(source_id, bucket)
+        for source_id, bucket in _sort_source_buckets(list(source_overview_buckets.items()))
+    ]
+    all_sources = [
+        build_summary(source_id, bucket)
+        for source_id, bucket in _sort_source_buckets(list(all_source_buckets.items()))
+    ]
+
+    page_results: list[dict] = []
+    for page_data in collected_pages:
+        match_dicts: list[dict] = []
+        for idx, m in enumerate(page_data["matches"]):
+            ai_explanation = None
+            if idx == 0 and m["similarity"] >= 50:
+                ai_explanation = _ai_explain(m["test_sentence"], m["source_text"])
+
+            registry = source_registry[m["source_id"]]
+            alternatives = []
+            for candidate in m["alternatives"]:
+                candidate_registry = source_registry[candidate["source_id"]]
+                alternatives.append(
+                    {
+                        "source_id": candidate["source_id"],
+                        "source_number": candidate_registry["source_number"],
+                        "source_color": candidate_registry["source_color"],
+                        "source_file": candidate["source_file"],
+                        "source_page": candidate["source_page"],
+                        "source_dataset": candidate["source_dataset"],
+                        "similarity": candidate["similarity"],
+                        "source_text": candidate["source_text"][:300],
+                    }
+                )
+
+            match_dicts.append(
+                {
+                    "match_id": m["match_id"],
+                    "sentence_index": m["sentence_index"],
+                    "test_sentence": m["test_sentence"],
+                    "source_text": m["source_text"][:300],
+                    "source_id": m["source_id"],
+                    "source_number": registry["source_number"],
+                    "source_color": registry["source_color"],
+                    "source_dataset": m["source_dataset"],
+                    "source_file": os.path.basename(str(m["source_file"])),
+                    "source_page": m["source_page"],
+                    "similarity": m["similarity"],
+                    "label": m["label"],
+                    "ai_explanation": ai_explanation,
+                    "alternatives": alternatives,
+                }
+            )
+
+        page_results.append(
+            {
+                "page": page_data["page"],
+                "total_sentences": page_data["total_sentences"],
+                "flagged_sentences": page_data["flagged_sentences"],
+                "high_similarity": page_data["high_similarity"],
+                "moderate_similarity": page_data["moderate_similarity"],
+                "matches": match_dicts,
+            }
+        )
     overall_plagiarism = 0.0
     if total_sentences_all > 0:
         overall_plagiarism = round(
@@ -214,5 +440,7 @@ def run_plagiarism_check(
         "total_sentences": total_sentences_all,
         "total_flagged": total_flagged_all,
         "overall_plagiarism_percent": overall_plagiarism,
+        "source_overview": source_overview,
+        "all_sources": all_sources,
         "pages": page_results,
     }

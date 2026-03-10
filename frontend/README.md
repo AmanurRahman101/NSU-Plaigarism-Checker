@@ -1,73 +1,42 @@
-# React + TypeScript + Vite
+# NSU Plagiarism Checker — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + TypeScript + Vite frontend for the NSU Plagiarism Checker.
 
-Currently, two official plugins are available:
+## Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **React 19** with TypeScript 5.9
+- **Vite 7** (dev server + build)
+- **Tailwind CSS 4** via `@tailwindcss/vite`
+- **react-pdf 10** + `pdfjs-dist` 5.4.296 for PDF rendering
+- **pdf-lib** for downloadable annotated PDFs
+- **Framer Motion 12** for animations
+- **Axios** for API calls with JWT interceptor
+- **react-router-dom 7** for routing
 
-## React Compiler
+## Scripts
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm ci          # Install (reproducible, from lockfile)
+npm run dev     # Start dev server on :5173
+npm run build   # Type-check + production build
+npm run lint    # ESLint
+npm run preview # Preview production build
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Proxy
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+The Vite dev server proxies `/api` requests to the backend at `http://127.0.0.1:8000`.  
+Override with the `VITE_API_PROXY_TARGET` env var if needed.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+## Key directories
+
+| Path | Purpose |
+|---|---|
+| `src/pages/` | Route-level page components (Check, History, Dashboard, etc.) |
+| `src/components/report/` | PDF viewer, source pane, summary banner |
+| `src/components/upload/` | File upload zone, dataset toggles |
+| `src/components/ui/` | Shared UI primitives (modals, skeletons, error boundary) |
+| `src/api/client.ts` | Axios instance with auth interceptor |
+| `src/context/` | React context providers (Auth, Theme) |
+| `src/types/index.ts` | Shared TypeScript interfaces |
+| `src/utils/` | Helpers (PDF annotation, animations) |

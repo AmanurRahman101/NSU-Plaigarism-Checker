@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
-import { FolderOpen, FileText, Trash2, X, Upload, Database } from "lucide-react";
+import { Check, FolderOpen, FileText, Trash2, X, Upload, Database } from "lucide-react";
 import api from "../api/client";
 import UploadZone from "../components/upload/UploadZone";
 import ConfirmModal from "../components/ui/ConfirmModal";
@@ -41,6 +41,9 @@ export default function MyReferences() {
   const [refsLoading, setRefsLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<string | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [deletingBulk, setDeletingBulk] = useState(false);
+  const [selectedRefs, setSelectedRefs] = useState<Set<string>>(new Set());
 
   /* ── Fetch existing references ─────────────────────────────── */
   const fetchRefs = useCallback(async () => {
@@ -48,6 +51,15 @@ export default function MyReferences() {
     try {
       const { data } = await api.get<RefFile[]>("/references/mine");
       setRefs(data);
+      // Clean up selection if some files no longer exist
+      const availableNames = new Set(data.map((r: RefFile) => r.filename));
+      setSelectedRefs((prev) => {
+        const next = new Set(prev);
+        for (const name of next) {
+          if (!availableNames.has(name)) next.delete(name);
+        }
+        return next;
+      });
     } catch {
       /* ignore */
     } finally {
@@ -113,6 +125,47 @@ export default function MyReferences() {
     }
   };
 
+  const handleDeleteSelected = async () => {
+    if (selectedRefs.size === 0) return;
+    setConfirmBulkDelete(false);
+    setDeletingBulk(true);
+    let success = 0;
+    let failed = 0;
+    const array = Array.from(selectedRefs);
+    for (const filename of array) {
+      try {
+        await api.delete("/references/delete", { data: { filename } });
+        success++;
+      } catch {
+        failed++;
+      }
+    }
+    if (success) toast.success(`Deleted ${success} reference${success > 1 ? "s" : ""}.`);
+    if (failed) toast.error(`Failed to delete ${failed} reference${failed > 1 ? "s" : ""}.`);
+    
+    // Clear selections that were successfully deleted (actually fetchRefs handles cleanup of selection via availableNames)
+    fetchRefs();
+    setDeletingBulk(false);
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedRefs.size === refs.length) {
+      setSelectedRefs(new Set());
+    } else {
+      setSelectedRefs(new Set(refs.map((r) => r.filename)));
+    }
+  };
+
+  const toggleSelect = (filename: string) => {
+    const next = new Set(selectedRefs);
+    if (next.has(filename)) {
+      next.delete(filename);
+    } else {
+      next.add(filename);
+    }
+    setSelectedRefs(next);
+  };
+
   const formatFileSize = (bytes: number) => {
     if (bytes === 0) return "0 B";
     const k = 1024;
@@ -122,7 +175,7 @@ export default function MyReferences() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <motion.div
         variants={containerVariants}
         initial="hidden"
@@ -269,14 +322,48 @@ export default function MyReferences() {
         {/* Existing References */}
         <motion.div variants={itemVariants} className="glass rounded-2xl overflow-hidden">
           <div className="p-6 border-b border-slate-200 dark:border-white/10">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 flex items-center gap-2">
-                <Database className="w-5 h-5 text-emerald-600" />
-                My Private Dataset
-              </h2>
-              <span className="text-sm text-slate-500 dark:text-zinc-400">
-                {refs.length} file{refs.length !== 1 ? "s" : ""} · {refs.reduce((sum, r) => sum + r.chunks, 0)} chunks
-              </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <h2 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 flex items-center gap-2">
+                  <Database className="w-5 h-5 text-emerald-600" />
+                  My Private Dataset
+                </h2>
+                <span className="text-sm text-slate-500 dark:text-zinc-400">
+                  {refs.length} file{refs.length !== 1 ? "s" : ""} · {refs.reduce((sum, r) => sum + r.chunks, 0)} chunks
+                </span>
+              </div>
+              {refs.length > 0 && (
+                <div className="flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={toggleSelectAll}
+                    className={`selection-chip selection-chip--emerald ${selectedRefs.size === refs.length && refs.length > 0 ? "is-active" : ""}`}
+                  >
+                    <span className="selection-indicator" aria-hidden="true">
+                      <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                    </span>
+                    <span className="text-sm font-medium">Select All</span>
+                  </button>
+                  {selectedRefs.size > 0 && (
+                    <button
+                      onClick={() => setConfirmBulkDelete(true)}
+                      disabled={deletingBulk}
+                      className="inline-flex items-center gap-2 rounded-full border border-red-200/70 bg-red-500 px-3.5 py-2 text-sm font-semibold text-white shadow-[0_12px_28px_rgba(239,68,68,0.22)] transition-all hover:-translate-y-0.5 hover:bg-red-600 disabled:opacity-50 dark:border-red-400/15 dark:bg-red-600 dark:hover:bg-red-500"
+                    >
+                      {deletingBulk ? (
+                         <motion.div
+                           className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full"
+                           animate={{ rotate: 360 }}
+                           transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                         />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
+                      Delete ({selectedRefs.size})
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -306,14 +393,25 @@ export default function MyReferences() {
                   initial={{ opacity: 0, x: -20 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: index * 0.03 }}
-                  className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition-colors group"
+                  className={`flex items-center justify-between p-4 transition-colors group ${selectedRefs.has(ref.filename) ? "bg-emerald-50/75 dark:bg-emerald-900/10" : "hover:bg-slate-50 dark:hover:bg-zinc-800/50"}`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
+                    <button
+                      type="button"
+                      aria-pressed={selectedRefs.has(ref.filename)}
+                      aria-label={`Select ${ref.filename}`}
+                      onClick={() => toggleSelect(ref.filename)}
+                      className={`selection-toggle selection-toggle--emerald shrink-0 ${selectedRefs.has(ref.filename) ? "is-active" : ""}`}
+                    >
+                      <span className="selection-indicator" aria-hidden="true">
+                        <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                      </span>
+                    </button>
                     <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center flex-shrink-0">
                       <FileText className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-700 dark:text-zinc-300 truncate">
+                    <div className="min-w-0 pr-4">
+                      <p className="text-sm font-medium text-slate-700 dark:text-zinc-300 truncate" title={ref.filename}>
                         {ref.filename}
                       </p>
                       <p className="text-xs text-slate-500">{ref.chunks} chunks</p>
@@ -322,7 +420,7 @@ export default function MyReferences() {
                   <button
                     onClick={() => setConfirmTarget(ref.filename)}
                     disabled={deleting === ref.filename}
-                    className="p-2 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-all disabled:opacity-50"
+                    className="p-2 shrink-0 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-all disabled:opacity-50"
                   >
                     {deleting === ref.filename ? (
                       <motion.div
@@ -347,6 +445,15 @@ export default function MyReferences() {
           message={`Are you sure you want to delete "${confirmTarget}"? This action cannot be undone.`}
           onConfirm={() => confirmTarget && handleDelete(confirmTarget)}
           onCancel={() => setConfirmTarget(null)}
+        />
+
+        <ConfirmModal
+          open={confirmBulkDelete}
+          title="Delete Selected References"
+          message={`Are you sure you want to delete ${selectedRefs.size} selected file${selectedRefs.size !== 1 ? "s" : ""}? This action cannot be undone.`}
+          confirmText={`Delete ${selectedRefs.size}`}
+          onConfirm={handleDeleteSelected}
+          onCancel={() => setConfirmBulkDelete(false)}
         />
       </motion.div>
     </div>
