@@ -43,9 +43,25 @@
   - Invisible text layer sits above for text selection (z-index 2, `pointer-events: none`).
   - Semi-transparent colored `<div>` overlays are absolutely positioned over the canvas at text coordinates (z-index 3).
   - Source-number badges sit on top (z-index 4).
-- String matching: leaf spans are concatenated with space separators, case-insensitive `indexOf`, sequential cursor.
+- String matching: **multi-strategy fuzzy matching** — 6 strategies attempted in order:
+  1. Exact `indexOf` (forward from cursor)
+  2. Exact `indexOf` (from start)
+  3. Punctuation-stripped fuzzy match (handles hyphens, quotes, ligatures)
+  4. Prefix match (first 60%)
+  5. Suffix match (last 60%)
+  6. Middle chunk match (middle 50%)
+- This handles text extraction differences between PyPDFLoader (backend) and PDF.js (frontend).
 - Downloadable annotated PDF: `frontend/src/utils/annotatePdf.ts` using `pdf-lib` + `pdfjs-dist` `getTextContent()`.
 - Backend assigns per-source colors from an 8-color palette (not per-similarity-score).
+
+## Comparison engine
+
+- ChromaDB uses **cosine** distance (`collection_metadata={"hnsw:space": "cosine"}` in `embeddings.py`).
+- Similarity formula: `(1 - cosine_distance) * 100` → accurate percentage (0–100%).
+- Ingestion: 500-char chunks with 200-char overlap (`ingestion.py`).
+- Comparison: k=10 nearest neighbours per sentence; exact-match fallback concatenates retrieved chunks per source to catch sentences spanning chunk boundaries.
+- Thresholds: DIRECT_COPY (≥90%), HIGH_SIMILARITY (70–89%), MODERATE (50–69%), LOW (30–49%), filtered below 30%.
+- Reset utility: `backend/reset_chroma.py` — clears ChromaDB; run after changing distance metric or chunk settings. All references must be re-uploaded afterward.
 
 ## Testing instructions
 
