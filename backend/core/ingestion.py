@@ -43,7 +43,7 @@ def ingest_pdf(file_path: str, owner: str, original_filename: str | None = None)
     loader = PyPDFLoader(file_path)
     data = loader.load()
 
-    splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
+    splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=200)
     chunks = splitter.split_documents(data)
 
     # Attach owner tag to every chunk and preserve the original filename

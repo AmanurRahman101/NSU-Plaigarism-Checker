@@ -15,6 +15,7 @@ import api from "../api/client";
 import ReportViewer from "../components/report/ReportViewer";
 import type { CheckHistoryItem, CheckHistoryDetail } from "../types";
 import { SkeletonHistoryCard, SkeletonStatCard } from "../components/ui/SkeletonCard";
+import { normalizeReportPayload } from "../utils/reportNormalizer";
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -42,6 +43,7 @@ export default function History() {
   const [items, setItems] = useState<CheckHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeReport, setActiveReport] = useState<CheckHistoryDetail | null>(null);
+  const [activeReportPdfUrl, setActiveReportPdfUrl] = useState<string | null>(null);
   const [loadingReport, setLoadingReport] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -56,13 +58,45 @@ export default function History() {
   const viewReport = async (id: number) => {
     setLoadingReport(true);
     try {
+      if (activeReportPdfUrl) {
+        URL.revokeObjectURL(activeReportPdfUrl);
+        setActiveReportPdfUrl(null);
+      }
+
       const { data } = await api.get<CheckHistoryDetail>(`/check/history/${id}`);
       setActiveReport(data);
+
+      if (data.checked_pdf_filename) {
+        try {
+          const pdfResponse = await api.get(`/check/history/${id}/pdf`, {
+            responseType: "blob",
+          });
+          setActiveReportPdfUrl(URL.createObjectURL(pdfResponse.data));
+        } catch {
+          setActiveReportPdfUrl(null);
+        }
+      }
     } catch {
       // Error handled silently
     } finally {
       setLoadingReport(false);
     }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (activeReportPdfUrl) {
+        URL.revokeObjectURL(activeReportPdfUrl);
+      }
+    };
+  }, [activeReportPdfUrl]);
+
+  const closeReport = () => {
+    if (activeReportPdfUrl) {
+      URL.revokeObjectURL(activeReportPdfUrl);
+      setActiveReportPdfUrl(null);
+    }
+    setActiveReport(null);
   };
 
   const getStatusConfig = (pct: number) => {
@@ -277,7 +311,7 @@ export default function History() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                onClick={() => setActiveReport(null)}
+                onClick={closeReport}
               />
               <motion.div
                 className="fixed inset-x-0 bottom-0 top-[8vh] sm:inset-8 lg:inset-12 z-50 overflow-hidden"
@@ -296,7 +330,7 @@ export default function History() {
                       <p className="text-sm text-slate-500">{activeReport.document_name}</p>
                     </div>
                     <button
-                      onClick={() => setActiveReport(null)}
+                      onClick={closeReport}
                       className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800/50 transition-colors"
                     >
                       <X className="w-5 h-5 text-slate-500" />
@@ -305,7 +339,7 @@ export default function History() {
                   
                   {/* Modal Content */}
                   <div className="flex-1 overflow-auto p-4 sm:p-6">
-                    <ReportViewer report={JSON.parse(activeReport.report_json)} />
+                    <ReportViewer report={normalizeReportPayload(JSON.parse(activeReport.report_json))} pdfUrl={activeReportPdfUrl} />
                   </div>
                 </div>
               </motion.div>

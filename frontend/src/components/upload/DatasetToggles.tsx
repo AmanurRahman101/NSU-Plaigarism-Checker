@@ -18,6 +18,56 @@ interface Props {
   onSelectedPrivateFilesChange: (files: string[]) => void;
 }
 
+type ToggleColor = "purple" | "emerald" | "blue";
+
+const getToggleTheme = (color: ToggleColor) => {
+  if (color === "emerald") {
+    return {
+      accent: "text-emerald-600 dark:text-emerald-400",
+      accentBg: "bg-emerald-50 dark:bg-emerald-900/20",
+      iconBg: "bg-emerald-100 dark:bg-emerald-900/30",
+      checkboxChecked: "bg-emerald-500 border-emerald-500",
+      btnPrimary: "bg-emerald-600 hover:bg-emerald-700 text-white",
+      selectedRow: "bg-emerald-50/70 dark:bg-emerald-900/15",
+      borderChecked: "border-emerald-500",
+      bgChecked: "bg-emerald-50/50 dark:bg-emerald-900/10",
+      iconChecked: "text-emerald-600 dark:text-emerald-400",
+      boxChecked: "bg-emerald-500",
+      gearBtn: "text-emerald-500 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/30",
+    };
+  }
+
+  if (color === "purple") {
+    return {
+      accent: "text-purple-600 dark:text-purple-400",
+      accentBg: "bg-purple-50 dark:bg-purple-900/20",
+      iconBg: "bg-purple-100 dark:bg-purple-900/30",
+      checkboxChecked: "bg-purple-500 border-purple-500",
+      btnPrimary: "bg-purple-600 hover:bg-purple-700 text-white",
+      selectedRow: "bg-purple-50/70 dark:bg-purple-900/15",
+      borderChecked: "border-purple-500",
+      bgChecked: "bg-purple-50/50 dark:bg-purple-900/10",
+      iconChecked: "text-purple-600 dark:text-purple-400",
+      boxChecked: "bg-purple-500",
+      gearBtn: "text-purple-500 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/30",
+    };
+  }
+
+  return {
+    accent: "text-blue-600 dark:text-blue-400",
+    accentBg: "bg-blue-50 dark:bg-blue-900/20",
+    iconBg: "bg-blue-100 dark:bg-blue-900/30",
+    checkboxChecked: "bg-blue-500 border-blue-500",
+    btnPrimary: "bg-blue-600 hover:bg-blue-700 text-white",
+    selectedRow: "bg-blue-50/70 dark:bg-blue-900/15",
+    borderChecked: "border-blue-500",
+    bgChecked: "bg-blue-50/50 dark:bg-blue-900/10",
+    iconChecked: "text-blue-600 dark:text-blue-400",
+    boxChecked: "bg-blue-500",
+    gearBtn: "text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30",
+  };
+};
+
 /* ── File-picker overlay modal ─────────────────────────────────── */
 
 const FilePickerModal = ({
@@ -35,25 +85,13 @@ const FilePickerModal = ({
   onClose: () => void;
   title: string;
   icon: React.ElementType;
-  color: string;
+  color: ToggleColor;
   files: RefFile[];
   filesLoading: boolean;
   selectedFiles: string[];
   onSelectedFilesChange: (files: string[]) => void;
 }) => {
-  const isBlue = color === "blue";
-  const theme = {
-    accent: isBlue ? "text-blue-600 dark:text-blue-400" : "text-emerald-600 dark:text-emerald-400",
-    accentBg: isBlue ? "bg-blue-50 dark:bg-blue-900/20" : "bg-emerald-50 dark:bg-emerald-900/20",
-    iconBg: isBlue ? "bg-blue-100 dark:bg-blue-900/30" : "bg-emerald-100 dark:bg-emerald-900/30",
-    checkboxChecked: isBlue ? "bg-blue-500 border-blue-500" : "bg-emerald-500 border-emerald-500",
-    btnPrimary: isBlue
-      ? "bg-blue-600 hover:bg-blue-700 text-white"
-      : "bg-emerald-600 hover:bg-emerald-700 text-white",
-    selectedRow: isBlue
-      ? "bg-blue-50/70 dark:bg-blue-900/15"
-      : "bg-emerald-50/70 dark:bg-emerald-900/15",
-  };
+  const theme = getToggleTheme(color);
 
   const allSelected = files.length > 0 && selectedFiles.length === files.length;
 
@@ -252,30 +290,14 @@ const ToggleCard = ({
   icon: React.ElementType;
   title: string;
   description: string;
-  color: string;
+  color: ToggleColor;
   files: RefFile[];
   filesLoading: boolean;
   selectedFiles: string[];
   onSelectedFilesChange: (files: string[]) => void;
 }) => {
   const [modalOpen, setModalOpen] = useState(false);
-
-  const theme =
-    color === "blue"
-      ? {
-          borderChecked: "border-blue-500",
-          bgChecked: "bg-blue-50/50 dark:bg-blue-900/10",
-          iconChecked: "text-blue-600 dark:text-blue-400",
-          boxChecked: "bg-blue-500",
-          gearBtn: "text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30",
-        }
-      : {
-          borderChecked: "border-emerald-500",
-          bgChecked: "bg-emerald-50/50 dark:bg-emerald-900/10",
-          iconChecked: "text-emerald-600 dark:text-emerald-400",
-          boxChecked: "bg-emerald-500",
-          gearBtn: "text-emerald-500 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/30",
-        };
+  const theme = getToggleTheme(color);
 
   const customized = files.length > 0 && selectedFiles.length < files.length;
 
@@ -399,7 +421,7 @@ export default function DatasetToggles({
           icon={Database}
           title="Admin Global Dataset"
           description="Reference papers uploaded by administrators"
-          color="blue"
+          color="purple"
           files={adminFiles}
           filesLoading={adminFilesLoading}
           selectedFiles={selectedAdminFiles}

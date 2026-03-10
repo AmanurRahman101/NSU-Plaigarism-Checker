@@ -1,17 +1,74 @@
 # NSU Plagiarism Checker
 
 AI-powered plagiarism detection for academic PDFs using local embeddings and semantic similarity.  
-This project is fully local at runtime (backend, frontend, vector DB, and models run on your machine).
+This project is fully local at runtime — backend, frontend, vector DB, and LLM all run on your machine.
 
-## What this project does
+## Features
 
-- Upload reference PDFs into:
-  - Global admin dataset
-  - Private user dataset
-- Check a test PDF against one or both datasets
-- **Customize which files** to include per check (e.g. use only 3 of 50 PDFs; unselected files stay in the DB)
-- Show sentence-level **semantic similarity** results in a report view (embedding-based, not exact text match)
-- Save check history per user
+- **Role-based access** — first registered user becomes admin; others are regular users
+- **Reference management** — upload PDFs into a global admin dataset or a private per-user dataset
+- **Per-check customization** — select specific reference files per check (unselected files stay in the DB)
+- **Sentence-level semantic similarity** — embedding-based comparison, not simple text matching
+- **iThenticate-style report viewer** — rendered PDF with color-coded highlight overlays and numbered source badges
+- **Downloadable annotated PDF** — highlighted PDF export via pdf-lib
+- **Check history** — saved reports accessible from the History page
+- **Dark mode** — system-aware with manual toggle
+- **LAN accessible** — Vite and FastAPI bind to `0.0.0.0` so teammates on the same network can connect
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, TypeScript 5.9, Vite 7, Tailwind CSS 4 |
+| PDF rendering | react-pdf 10 + pdfjs-dist 5.4.296 (pinned) |
+| PDF annotation | pdf-lib 1.17 |
+| Animations | Framer Motion 12 |
+| HTTP client | Axios |
+| Backend | Python, FastAPI |
+| Auth | JWT (HS256, 24 h expiry) |
+| Embeddings | Ollama `nomic-embed-text` via LangChain |
+| LLM explanations | Ollama `llama3.2:3b` |
+| Vector DB | ChromaDB (local, persistent) |
+| Relational DB | SQLite (via SQLAlchemy) |
+
+## Project structure
+
+```
+├── backend/
+│   ├── api/              # FastAPI app, auth, route handlers
+│   │   ├── main.py       # App entry, middleware, routers
+│   │   ├── auth.py       # Register / login / JWT
+│   │   ├── routes/
+│   │   │   ├── check.py       # Plagiarism check + history endpoints
+│   │   │   └── references.py  # Upload / list / delete reference PDFs
+│   │   ├── deps.py       # Dependency injection (current user)
+│   │   └── schemas.py    # Pydantic request/response models
+│   ├── core/             # Business logic
+│   │   ├── comparison.py # Sentence splitting, similarity search, LLM explanation
+│   │   ├── ingestion.py  # PDF → ChromaDB ingestion pipeline
+│   │   └── embeddings.py # Ollama embedding wrapper
+│   ├── db/               # SQLAlchemy models & session
+│   ├── data/             # Runtime data (SQLite DB, ChromaDB, uploads)
+│   └── config.py         # Paths, JWT settings
+├── frontend/
+│   ├── src/
+│   │   ├── api/client.ts          # Axios instance with JWT interceptor
+│   │   ├── components/
+│   │   │   ├── report/            # PDF viewer, source pane, summary banner
+│   │   │   ├── upload/            # Upload zone, dataset toggles
+│   │   │   ├── auth/              # Protected route wrapper
+│   │   │   ├── layout/            # Navbar, footer
+│   │   │   └── ui/                # Shared UI (modals, skeletons, etc.)
+│   │   ├── pages/                 # Route-level page components
+│   │   ├── context/               # Auth & theme React context
+│   │   ├── types/index.ts         # TypeScript interfaces
+│   │   └── utils/                 # Helpers (PDF annotation, animations)
+│   └── vite.config.ts             # Dev server, proxy, Tailwind plugin
+├── start.bat              # Windows: launch backend + frontend
+├── stop.bat               # Windows: stop backend + frontend
+├── AGENTS.md              # Agent / CI guidance
+└── README.md
+```
 
 ## Quickstart (new laptop)
 
@@ -110,17 +167,18 @@ npm run dev
 Open:
 
 - Frontend: http://localhost:5173
-- Backend docs: http://localhost:8000/docs
-- Health check: http://localhost:8000/api/health
+- Backend API docs: http://127.0.0.1:8000/docs
+- Health check: http://127.0.0.1:8000/api/health
 
 ## Windows helper scripts
 
 From project root:
 
-- `start.bat` starts backend and frontend in separate windows
-- `stop.bat` stops both services
+- `start.bat` — opens backend + frontend in separate cmd windows
+- `stop.bat` — kills both processes (by window title and listening port)
 
-Note: `ollama serve` must still be running.
+> **Important:** `ollama serve` must already be running before you launch the backend.
+> The helper scripts do not start or stop Ollama.
 
 ## Team workflow (safe updates without breakage)
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { FileSearch, AlertCircle, CheckCircle2, Sparkles, ArrowRight, FileText, Shield } from "lucide-react";
@@ -7,6 +7,7 @@ import type { PlagiarismReport, RefFile } from "../types";
 import UploadZone from "../components/upload/UploadZone";
 import DatasetToggles from "../components/upload/DatasetToggles";
 import ReportViewer from "../components/report/ReportViewer";
+import { normalizeReportPayload } from "../utils/reportNormalizer";
 
 const PROGRESS_STEPS = [
   { icon: FileText, label: "Uploading document..." },
@@ -123,9 +124,12 @@ export default function CheckPage() {
   const [checkAdmin, setCheckAdmin] = useState(true);
   const [checkPrivate, setCheckPrivate] = useState(true);
   const [report, setReport] = useState<PlagiarismReport | null>(null);
+  const [reportPdfUrl, setReportPdfUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [progressStep, setProgressStep] = useState(0);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const reportRef = useRef<HTMLDivElement>(null);
 
   // ── Per-file selection state ──────────────────────────────────
   const [adminFiles, setAdminFiles] = useState<RefFile[]>([]);
@@ -181,11 +185,23 @@ export default function CheckPage() {
     return () => clearInterval(interval);
   }, [loading]);
 
+  useEffect(() => {
+    return () => {
+      if (reportPdfUrl) {
+        URL.revokeObjectURL(reportPdfUrl);
+      }
+    };
+  }, [reportPdfUrl]);
+
   const handleCheck = async () => {
     if (!file) return;
     setError("");
     setLoading(true);
     setReport(null);
+    if (reportPdfUrl) {
+      URL.revokeObjectURL(reportPdfUrl);
+      setReportPdfUrl(null);
+    }
 
     // If a dataset is enabled but ALL its files are selected, send empty
     // array so the backend uses the faster owner-only filter.
@@ -208,6 +224,11 @@ export default function CheckPage() {
       return;
     }
 
+    // Scroll to the progress card
+    setTimeout(() => {
+      progressRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 200);
+
     const form = new FormData();
     form.append("file", file);
     form.append("check_admin", String(effectiveAdmin));
@@ -217,8 +238,13 @@ export default function CheckPage() {
 
     try {
       const { data } = await api.post<PlagiarismReport>("/check/", form);
-      setReport(data);
+      setReport(normalizeReportPayload(data));
+      setReportPdfUrl(URL.createObjectURL(file));
       toast.success(`Check complete — ${data.overall_plagiarism_percent}% plagiarism detected.`);
+      // Scroll to the report after it renders
+      setTimeout(() => {
+        reportRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 300);
     } catch (err: unknown) {
       interface AxiosErr {
         response?: { data?: { detail?: string } };
@@ -233,7 +259,7 @@ export default function CheckPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className={`mx-auto px-4 sm:px-6 lg:px-8 py-8 ${report ? 'max-w-[100rem]' : 'max-w-6xl'}`}>
       <motion.div
         variants={containerVariants}
         initial="hidden"
@@ -365,6 +391,8 @@ export default function CheckPage() {
         <AnimatePresence>
           {loading && (
             <motion.div
+              ref={progressRef}
+              key={`${report?.document_name ?? "report"}-${reportPdfUrl ?? "no-pdf"}`}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
@@ -381,16 +409,17 @@ export default function CheckPage() {
           )}
         </AnimatePresence>
 
-        {/* Report */}
+        {/* Report — uses widened container for full-width PDF viewing */}
         <AnimatePresence>
           {report && (
             <motion.div
+              ref={reportRef}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
               transition={{ duration: 0.5 }}
             >
-              <ReportViewer report={report} />
+              <ReportViewer report={report} pdfUrl={reportPdfUrl} />
             </motion.div>
           )}
         </AnimatePresence>

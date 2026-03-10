@@ -26,5 +26,7 @@ class CheckReport(Base):
     total_pages = Column(Integer, nullable=False)
     total_sentences = Column(Integer, nullable=False)
     total_flagged = Column(Integer, nullable=False)
+    checked_pdf_path = Column(String, nullable=True)
+    checked_pdf_filename = Column(String, nullable=True)
     report_json = Column(Text, nullable=False)  # Full JSON report
     created_at = Column(DateTime, server_default=func.now())

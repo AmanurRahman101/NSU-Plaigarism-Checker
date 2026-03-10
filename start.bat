@@ -4,6 +4,9 @@ echo ============================================
 echo   NSU Plagiarism Checker - Starting...
 echo ============================================
 echo.
+echo NOTE: Make sure "ollama serve" is already
+echo       running in a separate terminal.
+echo.
 
 :: Start Backend
 echo [1/2] Starting Backend (FastAPI on port 8000)...
@@ -18,8 +21,9 @@ start "NSU-Frontend" cmd /k "npm run dev"
 echo.
 echo ============================================
 echo   Both servers are starting in new windows.
-echo   Backend  : http://0.0.0.0:8000
-echo   Frontend : http://0.0.0.0:5173
+echo   Backend API : http://127.0.0.1:8000
+echo   Backend docs: http://127.0.0.1:8000/docs
+echo   Frontend    : http://localhost:5173
 echo   LAN users connect via your IP on port 5173
 echo ============================================
 echo.

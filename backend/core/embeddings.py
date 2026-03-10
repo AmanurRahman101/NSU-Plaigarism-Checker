@@ -30,6 +30,7 @@ def get_vector_db() -> Chroma:
             collection_name=COLLECTION_NAME,
             persist_directory=CHROMA_DB_DIR,
             embedding_function=get_embeddings(),
+            collection_metadata={"hnsw:space": "cosine"},
         )
     return _vector_db
 

@@ -4,6 +4,7 @@ import shutil
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from typing import List
 
@@ -12,7 +13,7 @@ from db.models import User, CheckReport
 from api.deps import get_current_user
 from api.schemas import PlagiarismReport, CheckHistoryItem, CheckHistoryDetail
 from core.comparison import build_chroma_filter, run_plagiarism_check
-from config import UPLOADS_DIR
+from config import CHECK_REPORTS_DIR, UPLOADS_DIR
 
 router = APIRouter()
 
@@ -28,6 +29,15 @@ def _save_temp(file: UploadFile) -> str:
     with open(temp_path, "wb") as f:
         shutil.copyfileobj(file.file, f)
     return temp_path
+
+
+def _persist_checked_pdf(temp_path: str, report_id: int, original_filename: str | None) -> tuple[str, str]:
+    os.makedirs(CHECK_REPORTS_DIR, exist_ok=True)
+    ext = os.path.splitext(original_filename or "upload.pdf")[1] or ".pdf"
+    stored_name = f"report_{report_id}_{uuid.uuid4().hex}{ext}"
+    stored_path = os.path.join(CHECK_REPORTS_DIR, stored_name)
+    shutil.move(temp_path, stored_path)
+    return stored_path, (original_filename or stored_name)
 
 
 def _validate_pdf(file: UploadFile):
@@ -77,23 +87,35 @@ async def check_plagiarism(
     temp_path = _save_temp(file)
     try:
         report = run_plagiarism_check(temp_path, chroma_filter, original_filename=file.filename)
-    finally:
+
+        db_report = CheckReport(
+            user_id=current_user.id,
+            document_name=report["document_name"],
+            overall_plagiarism_percent=report["overall_plagiarism_percent"],
+            total_pages=report["total_pages"],
+            total_sentences=report["total_sentences"],
+            total_flagged=report["total_flagged"],
+            report_json="{}",
+        )
+        db.add(db_report)
+        db.commit()
+        db.refresh(db_report)
+
+        checked_pdf_path, checked_pdf_filename = _persist_checked_pdf(
+            temp_path,
+            db_report.id,
+            file.filename,
+        )
+
+        db_report.checked_pdf_path = checked_pdf_path
+        db_report.checked_pdf_filename = checked_pdf_filename
+        db_report.report_json = json.dumps(report)
+        db.commit()
+        db.refresh(db_report)
+    except Exception:
         if os.path.exists(temp_path):
             os.remove(temp_path)
-
-    # Save to history
-    db_report = CheckReport(
-        user_id=current_user.id,
-        document_name=report["document_name"],
-        overall_plagiarism_percent=report["overall_plagiarism_percent"],
-        total_pages=report["total_pages"],
-        total_sentences=report["total_sentences"],
-        total_flagged=report["total_flagged"],
-        report_json=json.dumps(report),
-    )
-    db.add(db_report)
-    db.commit()
-    db.refresh(db_report)
+        raise
 
     return report
 
@@ -128,3 +150,27 @@ async def check_history_detail(
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
     return report
+
+
+@router.get("/history/{report_id}/pdf")
+async def check_history_pdf(
+    report_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Retrieve the stored checked PDF for a report, when available."""
+    report = (
+        db.query(CheckReport)
+        .filter(CheckReport.id == report_id, CheckReport.user_id == current_user.id)
+        .first()
+    )
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+    if not report.checked_pdf_path or not os.path.exists(report.checked_pdf_path):
+        raise HTTPException(status_code=404, detail="Checked PDF is not available for this report")
+
+    return FileResponse(
+        report.checked_pdf_path,
+        media_type="application/pdf",
+        filename=report.checked_pdf_filename or os.path.basename(report.checked_pdf_path),
+    )
