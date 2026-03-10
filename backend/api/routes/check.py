@@ -60,6 +60,8 @@ async def check_plagiarism(
     check_private: bool = Form(True),
     admin_files: str = Form("[]"),
     private_files: str = Form("[]"),
+    check_mode: str = Form("single"),
+    bulk_run_id: str | None = Form(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -95,6 +97,8 @@ async def check_plagiarism(
             total_pages=report["total_pages"],
             total_sentences=report["total_sentences"],
             total_flagged=report["total_flagged"],
+            check_mode="bulk" if check_mode == "bulk" else "single",
+            bulk_run_id=bulk_run_id if check_mode == "bulk" else None,
             report_json="{}",
         )
         db.add(db_report)

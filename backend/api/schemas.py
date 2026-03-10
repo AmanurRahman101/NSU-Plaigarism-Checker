@@ -122,6 +122,8 @@ class CheckHistoryItem(BaseModel):
     total_pages: int
     total_sentences: int
     total_flagged: int
+    check_mode: str = "single"
+    bulk_run_id: Optional[str] = None
     checked_pdf_filename: Optional[str] = None
     created_at: datetime
 
@@ -143,6 +145,8 @@ class CheckHistoryDetail(BaseModel):
     total_pages: int
     total_sentences: int
     total_flagged: int
+    check_mode: str = "single"
+    bulk_run_id: Optional[str] = None
     checked_pdf_filename: Optional[str] = None
     report_json: str
     created_at: datetime
