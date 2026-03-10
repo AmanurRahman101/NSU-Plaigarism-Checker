@@ -48,11 +48,19 @@ def _migrate_check_report_assets():
         statements.append("ALTER TABLE check_reports ADD COLUMN checked_pdf_path VARCHAR")
     if "checked_pdf_filename" not in columns:
         statements.append("ALTER TABLE check_reports ADD COLUMN checked_pdf_filename VARCHAR")
+    if "check_mode" not in columns:
+        statements.append("ALTER TABLE check_reports ADD COLUMN check_mode VARCHAR DEFAULT 'single'")
+    if "bulk_run_id" not in columns:
+        statements.append("ALTER TABLE check_reports ADD COLUMN bulk_run_id VARCHAR")
 
     if statements:
         with engine.begin() as conn:
             for statement in statements:
                 conn.execute(text(statement))
+
+    if "check_mode" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE check_reports SET check_mode = 'single' WHERE check_mode IS NULL"))
 
 try:
     _migrate_owner_flag()
