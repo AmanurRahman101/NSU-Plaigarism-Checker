@@ -192,15 +192,6 @@ export default function SourcePane({
             <p className="text-xl font-semibold">{tab === "overview" ? "Match Overview" : "All Sources"}</p>
             <p className="text-xs text-blue-100/80">Numbered and color-linked to the PDF viewer</p>
           </div>
-          {selectedSourceId && (
-            <button
-              type="button"
-              onClick={() => onSelectSource(null)}
-              className="text-xs font-medium text-blue-100/80 hover:text-white transition-colors"
-            >
-              Clear focus
-            </button>
-          )}
         </div>
 
         <div className="grid grid-cols-2 gap-2">
