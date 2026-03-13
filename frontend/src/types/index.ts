@@ -35,6 +35,7 @@ export interface SourceSummary {
 
 export interface SentenceMatch {
   match_id: string;
+  document_page: number;
   sentence_index: number;
   test_sentence: string;
   source_text: string;

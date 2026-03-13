@@ -121,13 +121,14 @@ const itemVariants = {
 
 interface BulkResult {
   fileName: string;
-  status: "pending" | "processing" | "completed" | "failed";
+  status: "pending" | "processing" | "completed" | "failed" | "cancelled";
   report?: PlagiarismReport;
   pdfUrl?: string;
   error?: string;
 }
 
 const MAX_BULK_FILES = 50;
+const MIN_BULK_FILES = 2;
 
 export default function CheckPage() {
   const [file, setFile] = useState<File | null>(null);
@@ -149,6 +150,7 @@ export default function CheckPage() {
   const [bulkCurrentIndex, setBulkCurrentIndex] = useState(-1);
   const [selectedBulkResult, setSelectedBulkResult] = useState<number | null>(null);
   const bulkAbortRef = useRef(false);
+  const bulkRequestControllerRef = useRef<AbortController | null>(null);
 
   // ── Per-file selection state ──────────────────────────────────
   const [adminFiles, setAdminFiles] = useState<RefFile[]>([]);
@@ -303,8 +305,19 @@ export default function CheckPage() {
     setSelectedBulkResult(null);
   };
 
+  const isAbortError = (err: unknown) => {
+    if (!(err instanceof Error)) {
+      return false;
+    }
+
+    return err.name === "AbortError" || "code" in err && err.code === "ERR_CANCELED";
+  };
+
   const handleBulkCheck = async () => {
-    if (bulkFiles.length === 0) return;
+    if (bulkFiles.length < MIN_BULK_FILES) {
+      setError(`Select at least ${MIN_BULK_FILES} PDFs for bulk check.`);
+      return;
+    }
     const { adminFilesToSend, privateFilesToSend, effectiveAdmin, effectivePrivate } = buildFilterParams();
     if (!effectiveAdmin && !effectivePrivate) {
       setError("Select at least one file from a dataset to check against.");
@@ -317,6 +330,7 @@ export default function CheckPage() {
     setReport(null);
     bulkAbortRef.current = false;
     const bulkRunId = crypto.randomUUID();
+    let completedCount = 0;
 
     const initial: BulkResult[] = bulkFiles.map((f) => ({
       fileName: f.name,
@@ -345,9 +359,13 @@ export default function CheckPage() {
       form.append("private_files", JSON.stringify(privateFilesToSend));
       form.append("check_mode", "bulk");
       form.append("bulk_run_id", bulkRunId);
+      const controller = new AbortController();
+      bulkRequestControllerRef.current = controller;
 
       try {
-        const { data } = await api.post<PlagiarismReport>("/check/", form);
+        const { data } = await api.post<PlagiarismReport>("/check/", form, {
+          signal: controller.signal,
+        });
         const normalized = normalizeReportPayload(data);
         const pdfUrl = URL.createObjectURL(bulkFiles[i]);
         setBulkResults((prev) =>
@@ -355,12 +373,22 @@ export default function CheckPage() {
             idx === i ? { ...r, status: "completed", report: normalized, pdfUrl } : r
           )
         );
+        completedCount += 1;
           if (selectedBulkResult === null) {
             setSelectedBulkResult(i);
             setReport(normalized);
             setReportPdfUrl(pdfUrl);
           }
       } catch (err: unknown) {
+        if (isAbortError(err)) {
+          setBulkResults((prev) =>
+            prev.map((r, idx) =>
+              idx === i ? { ...r, status: "cancelled", error: "Stopped by user" } : r
+            )
+          );
+          break;
+        }
+
         interface AxiosErr {
           response?: { data?: { detail?: string } };
         }
@@ -371,6 +399,8 @@ export default function CheckPage() {
             idx === i ? { ...r, status: "failed", error: msg } : r
           )
         );
+      } finally {
+        bulkRequestControllerRef.current = null;
       }
     }
 
@@ -378,8 +408,11 @@ export default function CheckPage() {
     setBulkCurrentIndex(-1);
     setProgressStep(0);
 
-    const completed = bulkFiles.length - (bulkAbortRef.current ? 1 : 0);
-    toast.success(`Bulk check finished — ${completed} file(s) processed.`);
+    if (bulkAbortRef.current) {
+      toast("Bulk check stopped.");
+    } else {
+      toast.success(`Bulk check finished — ${completedCount} file(s) processed.`);
+    }
     setTimeout(() => {
       reportRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 300);
@@ -387,6 +420,7 @@ export default function CheckPage() {
 
   const stopBulkCheck = () => {
     bulkAbortRef.current = true;
+    bulkRequestControllerRef.current?.abort();
   };
 
   const viewBulkReport = (index: number) => {
@@ -558,6 +592,8 @@ export default function CheckPage() {
                             className={`flex items-center gap-3 p-3 rounded-xl border transition-colors ${
                               result?.status === "completed"
                                 ? "bg-emerald-50 dark:bg-emerald-900/10 border-emerald-200 dark:border-emerald-800"
+                                : result?.status === "cancelled"
+                                ? "bg-amber-50 dark:bg-amber-900/10 border-amber-200 dark:border-amber-800"
                                 : result?.status === "processing"
                                 ? "bg-blue-50 dark:bg-blue-900/20 border-blue-300 dark:border-blue-700"
                                 : result?.status === "failed"
@@ -568,6 +604,8 @@ export default function CheckPage() {
                             <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0">
                               {result?.status === "completed" ? (
                                 <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                              ) : result?.status === "cancelled" ? (
+                                <AlertCircle className="w-5 h-5 text-amber-500" />
                               ) : result?.status === "processing" ? (
                                 <motion.div
                                   className="w-5 h-5 border-2 border-blue-300 border-t-blue-600 rounded-full"
@@ -598,6 +636,9 @@ export default function CheckPage() {
                                 )}
                                 {result?.status === "failed" && (
                                   <span className="ml-2 text-red-500">{result.error}</span>
+                                )}
+                                {result?.status === "cancelled" && (
+                                  <span className="ml-2 text-amber-500">{result.error}</span>
                                 )}
                               </p>
                             </div>
@@ -685,7 +726,7 @@ export default function CheckPage() {
             <div className="mt-6 hidden sm:flex gap-3">
               <motion.button
                 onClick={handleBulkCheck}
-                disabled={bulkFiles.length === 0 || bulkProcessing}
+                disabled={bulkFiles.length < MIN_BULK_FILES || bulkProcessing}
                 className="flex-1 py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-lg shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all"
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
@@ -740,7 +781,7 @@ export default function CheckPage() {
             <div className="flex gap-2">
               <motion.button
                 onClick={bulkProcessing ? stopBulkCheck : handleBulkCheck}
-                disabled={bulkFiles.length === 0 && !bulkProcessing}
+                disabled={bulkFiles.length < MIN_BULK_FILES && !bulkProcessing}
                 className={`flex-1 py-4 px-6 rounded-xl text-white font-semibold shadow-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${
                   bulkProcessing
                     ? "bg-red-500 shadow-red-500/25"

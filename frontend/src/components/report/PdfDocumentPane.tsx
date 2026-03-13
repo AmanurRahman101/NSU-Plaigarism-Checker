@@ -12,6 +12,7 @@ interface Props {
   pages: PageResult[];
   activeMatch: SentenceMatch | null;
   selectedSourceId: string | null;
+  scrollTargetMatchId: string | null;
   onSelectMatch: (match: SentenceMatch) => void;
 }
 
@@ -395,6 +396,7 @@ export default function PdfDocumentPane({
   pages,
   activeMatch,
   selectedSourceId,
+  scrollTargetMatchId,
   onSelectMatch,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -424,14 +426,32 @@ export default function PdfDocumentPane({
   }, [pdfUrl]);
 
   useEffect(() => {
-    if (!activeMatch) {
+    if (!scrollTargetMatchId || !containerRef.current) {
       return;
     }
 
-    const pageAnchor = document.getElementById(`report-page-${activeMatch.source_page}`)
-      ?? document.getElementById(`report-page-${pages.find((page) => page.matches.some((match) => match.match_id === activeMatch.match_id))?.page}`);
-    pageAnchor?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [activeMatch, pages]);
+    const targetPage = pages.find((page) =>
+      page.matches.some((match) => match.match_id === scrollTargetMatchId)
+    );
+    if (!targetPage) {
+      return;
+    }
+
+    const pageAnchor = containerRef.current.querySelector(`#report-page-${targetPage.page}`);
+    if (!(pageAnchor instanceof HTMLElement)) {
+      return;
+    }
+
+    const container = containerRef.current;
+    const containerRect = container.getBoundingClientRect();
+    const pageRect = pageAnchor.getBoundingClientRect();
+    const targetTop = container.scrollTop + (pageRect.top - containerRect.top) - (container.clientHeight * 0.15);
+
+    container.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: "smooth",
+    });
+  }, [pages, scrollTargetMatchId]);
 
   const visiblePages = useMemo(() => {
     if (!selectedSourceId) {
