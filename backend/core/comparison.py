@@ -26,10 +26,11 @@ SOURCE_COLOR_PALETTE = [
     "#14b8a6",
 ]
 
-MIN_MATCH_PHRASE_WORDS = 4
+MIN_MATCH_PHRASE_WORDS = 8
 MIN_SENTENCE_WORDS_FOR_COVERAGE = 6
 COMMON_TEXT_SOURCE_THRESHOLD = 3
-COMMON_TEXT_MAX_WORDS = 12
+COMMON_TEXT_MAX_WORDS = 20
+PARAPHRASE_SIMILARITY_THRESHOLD = 85.0
 
 
 # ── Helpers ──────────────────────────────────────────────────────
@@ -40,6 +41,15 @@ def split_into_sentences(text: str) -> list[str]:
     text = re.sub(r"\s+", " ", text.strip())
     sentences = re.split(r"(?<=[.!?])\s+", text)
     return [s.strip() for s in sentences if len(s.strip()) >= 10]
+
+
+def _is_quoted(sentence: str) -> bool:
+    """Check if a sentence is entirely wrapped in quotation marks."""
+    s = sentence.strip()
+    if not s:
+        return False
+    quotes = {('"', '"'), ("'", "'"), ('“', '”'), ('‘', '’'), ('«', '»')}
+    return any(s.startswith(q[0]) and s.endswith(q[1]) for q in quotes)
 
 
 def get_similarity_label(score: float) -> tuple[float, str]:
@@ -202,6 +212,9 @@ def _compare_sentences(
         search_kwargs["filter"] = chroma_filter
 
     for sentence_index, sentence in enumerate(test_sentences):
+        if _is_quoted(sentence):
+            continue
+
         results = vector_db.similarity_search_with_score(sentence, **search_kwargs)
         candidates_by_source: dict[str, dict[str, Any]] = {}
 
@@ -259,8 +272,10 @@ def _compare_sentences(
                 label = "DIRECT_COPY"
                 matched_words = total_words
                 coverage_percent = 100.0
-            elif not has_textual_evidence and similarity < 70:
-                continue
+            elif not has_textual_evidence:
+                if similarity < PARAPHRASE_SIMILARITY_THRESHOLD:
+                    continue
+                label = "PARAPHRASED"
 
             candidate = {
                 "source_id": source_id,
@@ -352,8 +367,12 @@ def run_plagiarism_check(
     all_source_buckets: dict[str, dict[str, Any]] = {}
     total_words_all = 0
     total_matched_words_all = 0
+    bibliography_found = False
 
     for i, page in enumerate(pages):
+        if bibliography_found:
+            break
+
         content = unicodedata.normalize("NFKC", page.page_content.strip())
         if not content or len(content) < 50:
             continue
@@ -362,13 +381,24 @@ def run_plagiarism_check(
         if not sentences:
             continue
 
-        raw_matches = _compare_sentences(sentences, i + 1, chroma_filter)
-        total_words = sum(len(_tokenize_words(sentence)) for sentence in sentences)
+        valid_sentences = []
+        for sentence in sentences:
+            s_lower = sentence.lower().strip()
+            if s_lower in ["references", "references.", "bibliography", "bibliography."]:
+                bibliography_found = True
+                break
+            valid_sentences.append(sentence)
+
+        if not valid_sentences:
+            continue
+
+        raw_matches = _compare_sentences(valid_sentences, i + 1, chroma_filter)
+        total_words = sum(len(_tokenize_words(sentence)) for sentence in valid_sentences)
         matched_words = sum(m["matched_words"] for m in raw_matches)
         total_words_all += total_words
         total_matched_words_all += matched_words
 
-        total_sentences = len(sentences)
+        total_sentences = len(valid_sentences)
         flagged_sentences = len(raw_matches)
         high_similarity = len([m for m in raw_matches if m["similarity"] >= 70])
         moderate_similarity = len(
