@@ -72,6 +72,7 @@ export function normalizeReportPayload(rawReport: PartialReport): PlagiarismRepo
 
       return {
         match_id: match.match_id || `page-${page.page || pageIndex + 1}-sentence-${matchIndex}`,
+        document_page: page.page || pageIndex + 1,
         sentence_index: match.sentence_index ?? matchIndex,
         test_sentence: match.test_sentence || "",
         source_text: match.source_text || "",

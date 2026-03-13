@@ -7,6 +7,7 @@ interface Props {
   activeMatch: SentenceMatch | null;
   selectedSourceId: string | null;
   onSelectSource: (sourceId: string | null) => void;
+  onSelectMatch: (match: SentenceMatch) => void;
 }
 
 type TabKey = "overview" | "all-sources";
@@ -26,12 +27,14 @@ function SourceCard({
   onClick,
   snippets,
   activeMatchId,
+  onSelectMatch,
 }: {
   source: SourceSummary;
   selected: boolean;
   onClick: () => void;
   snippets: SentenceMatch[];
   activeMatchId: string | null;
+  onSelectMatch: (match: SentenceMatch) => void;
 }) {
   const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
 
@@ -84,11 +87,15 @@ function SourceCard({
             return (
               <div
                 key={snippet.match_id}
+                data-match-id={snippet.match_id}
                 className="overflow-hidden rounded-xl border border-slate-200/80 bg-white/80 dark:border-white/10 dark:bg-zinc-950/55"
               >
                 <button
                   type="button"
-                  onClick={() => setExpandedMatchId((current) => current === snippet.match_id ? null : snippet.match_id)}
+                  onClick={() => {
+                    setExpandedMatchId(snippet.match_id);
+                    onSelectMatch(snippet);
+                  }}
                   className="flex w-full items-start gap-3 px-3 py-2.5 text-left"
                 >
                   <span className="mt-0.5 text-slate-400 dark:text-zinc-500">
@@ -96,7 +103,7 @@ function SourceCard({
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-zinc-500">
-                      Source page {snippet.source_page}
+                      Source page {snippet.source_page} · Document page {snippet.document_page}
                     </p>
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
                       {Math.round(snippet.similarity)}% similarity
@@ -127,6 +134,7 @@ export default function SourcePane({
   activeMatch,
   selectedSourceId,
   onSelectSource,
+  onSelectMatch,
 }: Props) {
   const [tab, setTab] = useState<TabKey>("overview");
   const listRef = useRef<HTMLDivElement>(null);
@@ -145,19 +153,23 @@ export default function SourcePane({
         map.set(match.source_id, list);
       }
     }
-    // Keep only the top 3 highest-similarity unique source excerpts per source.
     for (const [id, list] of map) {
       const uniqueBySourceText = list
-        .sort((a, b) => b.similarity - a.similarity)
+        .sort((a, b) => a.source_page - b.source_page || a.document_page - b.document_page || b.similarity - a.similarity)
         .filter((match, index, matches) => {
           const snippet = normalizeSnippet(match.source_text);
           return matches.findIndex((candidate) => normalizeSnippet(candidate.source_text) === snippet) === index;
-        })
-        .slice(0, 3);
+        });
       map.set(id, uniqueBySourceText);
     }
     return map;
   }, [report.pages]);
+
+  useEffect(() => {
+    if (activeMatch) {
+      setTab("overview");
+    }
+  }, [activeMatch]);
 
   // Auto-scroll to the selected source card
   useEffect(() => {
@@ -165,6 +177,12 @@ export default function SourcePane({
     const card = listRef.current.querySelector(`[data-source-id="${selectedSourceId}"]`);
     card?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [selectedSourceId]);
+
+  useEffect(() => {
+    if (!activeMatch || !listRef.current) return;
+    const snippet = listRef.current.querySelector(`[data-match-id="${activeMatch.match_id}"]`);
+    snippet?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [activeMatch]);
 
   return (
     <div className="h-full flex flex-col min-h-0">
@@ -213,6 +231,7 @@ export default function SourcePane({
             onClick={() => onSelectSource(source.source_id === selectedSourceId ? null : source.source_id)}
             snippets={snippetsBySource.get(source.source_id) ?? []}
             activeMatchId={selectedSourceId === source.source_id ? activeMatch?.match_id ?? null : null}
+            onSelectMatch={onSelectMatch}
           />
         ))}
       </div>

@@ -16,6 +16,7 @@ interface Props {
 export default function ReportViewer({ report, pdfUrl }: Props) {
   const [activeMatch, setActiveMatch] = useState<SentenceMatch | null>(null);
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
+  const [pdfScrollTargetMatchId, setPdfScrollTargetMatchId] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
 
   const handleDownload = useCallback(async () => {
@@ -47,6 +48,7 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
 
   const focusSource = (sourceId: string | null) => {
     setSelectedSourceId(sourceId);
+    setPdfScrollTargetMatchId(null);
     if (!sourceId) {
       return;
     }
@@ -57,7 +59,20 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
 
     if (nextMatch) {
       setActiveMatch(nextMatch);
+      setPdfScrollTargetMatchId(nextMatch.match_id);
     }
+  };
+
+  const focusMatchFromPdf = (match: SentenceMatch) => {
+    setActiveMatch(match);
+    setSelectedSourceId(match.source_id);
+    setPdfScrollTargetMatchId(null);
+  };
+
+  const focusMatchFromSource = (match: SentenceMatch) => {
+    setActiveMatch(match);
+    setSelectedSourceId(match.source_id);
+    setPdfScrollTargetMatchId(match.match_id);
   };
 
   if (!pdfUrl) {
@@ -125,10 +140,8 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
             pages={report.pages}
             activeMatch={activeMatch}
             selectedSourceId={selectedSourceId}
-            onSelectMatch={(match) => {
-              setActiveMatch(match);
-              setSelectedSourceId(match.source_id);
-            }}
+            scrollTargetMatchId={pdfScrollTargetMatchId}
+            onSelectMatch={focusMatchFromPdf}
           />
         </motion.div>
 
@@ -138,6 +151,7 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
             activeMatch={activeMatch}
             selectedSourceId={selectedSourceId}
             onSelectSource={focusSource}
+            onSelectMatch={focusMatchFromSource}
           />
         </motion.div>
       </div>
