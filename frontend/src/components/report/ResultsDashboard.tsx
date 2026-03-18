@@ -122,6 +122,8 @@ const DownloadIcon = () => (
   </svg>
 );
 
+/* ── Helpers removed: rendering is now inline per-sentence ────── */
+
 /* ═══════════════════════════════════════════════════════════════════
    ResultsDashboard
    ═══════════════════════════════════════════════════════════════════ */
@@ -261,7 +263,7 @@ function DocumentView({
               ref={paperRef}
               className="flex flex-col items-center w-full pb-32 py-6"
             >
-              {report.pages.map((page) => {
+              {report.pages.map((page, pageIdx) => {
                 const sentences = page.all_sentences?.length
                   ? page.all_sentences
                   : page.matches.length
@@ -271,58 +273,92 @@ function DocumentView({
                 return (
                   <div
                     key={page.page}
-                    className="bg-white w-[800px] min-h-[1100px] shadow-md border border-gray-200 p-16 mb-8 relative"
+                    className="bg-white w-[800px] min-h-[1100px] shadow-md border border-gray-200 mb-8 relative"
                     style={{ pageBreakAfter: 'always', fontFamily: "'Times New Roman', Times, serif" }}
                   >
-                    <div className="text-xs text-gray-400 mb-4 font-bold uppercase tracking-widest border-b border-gray-200 pb-2 font-sans">
-                      Page {page.page}
-                      <span className="font-normal ml-2 text-gray-300">
-                        {page.flagged_sentences}/{page.total_sentences} flagged
-                      </span>
-                    </div>
+                    {/* Report Title Header — first page only */}
+                    {pageIdx === 0 && (
+                      <div className="bg-gradient-to-b from-gray-50 to-white px-12 pt-10 pb-6 border-b border-gray-200 font-sans">
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className="text-blue-600 text-xl font-bold">&#10003;</span>
+                          <span className="text-gray-800 text-lg font-bold">NSU Plagiarism Report</span>
+                        </div>
+                        <h1 className="text-base font-bold text-gray-900 mb-1.5 break-words">{report.document_name}</h1>
+                        <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-500">
+                          <span><strong className="text-gray-800">{Math.round(report.overall_plagiarism_percent)}%</strong> similarity</span>
+                          <span>{report.total_pages} pages</span>
+                          <span>{report.total_sentences} sentences</span>
+                          <span>{report.total_flagged} flagged</span>
+                        </div>
+                        {sourceStats.length > 0 && (
+                          <div className="mt-3 pt-2 border-t border-gray-200">
+                            <div className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">Sources</div>
+                            <div className="space-y-0.5">
+                              {sourceStats.map((src) => {
+                                const srcTheme = getColorTheme(sourceColorMap.get(src.file) || "gray");
+                                return (
+                                  <div key={src.num} className="flex items-center gap-2 text-[11px]">
+                                    <span className={`font-bold ${srcTheme.text} w-3 text-center`}>{src.num}</span>
+                                    <span className="text-gray-600 truncate flex-1" title={src.file}>{src.file}</span>
+                                    <span className="text-gray-400 shrink-0">{src.matchCount} &middot; {src.pct}%</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
-                    <div className="text-sm leading-loose text-gray-800 text-justify">
-                      {sentences.map((sentence, idx) => {
-                        const entry = matchLookup.get(sentence);
+                    {/* Page content — renders every sentence inline, preserving original PDF flow */}
+                    <div className="px-12 pt-6 pb-10">
+                      <div className="text-[10px] text-gray-400 mb-3 font-bold uppercase tracking-widest border-b border-gray-100 pb-1.5 font-sans">
+                        Page {page.page} of {report.total_pages}
+                        <span className="font-normal ml-2 text-gray-300">
+                          {page.flagged_sentences}/{page.total_sentences} flagged
+                        </span>
+                      </div>
 
-                        if (!entry) {
+                      <div className="text-[13px] leading-7 text-gray-800 text-justify">
+                        {sentences.map((sentence, idx) => {
+                          const entry = matchLookup.get(sentence);
+                          if (!entry) {
+                            return (
+                              <span key={`${page.page}-s-${idx}`}>
+                                {sentence}{" "}
+                              </span>
+                            );
+                          }
+                          const { num, match: m } = entry;
+                          const color = sourceColorMap.get(m.source_file) || "gray";
+                          const theme = getColorTheme(color);
+                          const isActive =
+                            selectedMatch?.test_sentence === m.test_sentence &&
+                            selectedMatch?.source_file === m.source_file;
                           return (
-                            <span key={`${page.page}-s-${idx}`}>
-                              {sentence}{" "}
+                            <span key={`${page.page}-s-${idx}`} className="relative inline my-1">
+                              <span
+                                onClick={(e) => { e.stopPropagation(); handleSelectMatch(m); }}
+                                className={`relative inline cursor-pointer rounded-sm px-0.5 py-0.5 ${theme.bg} ${
+                                  isActive ? "ring-2 ring-blue-500" : ""
+                                }`}
+                                title={`${m.similarity.toFixed(1)}% — ${m.label.replace(/_/g, " ")}`}
+                              >
+                                <span
+                                  className={`absolute -top-3 -left-2 w-4 h-4 flex items-center justify-center text-[7px] font-bold text-white border ${theme.badge} ${theme.border} z-10 rounded-sm leading-none`}
+                                >
+                                  {num}
+                                </span>
+                                {sentence}
+                              </span>{" "}
                             </span>
                           );
-                        }
-
-                        const { num, match: m } = entry;
-                        const color = sourceColorMap.get(m.source_file) || "gray";
-                        const theme = getColorTheme(color);
-                        const isActive =
-                          selectedMatch?.test_sentence === m.test_sentence &&
-                          selectedMatch?.source_file === m.source_file;
-
-                        return (
-                          <span key={`${page.page}-s-${idx}`}>
-                            <span
-                              onClick={(e) => { e.stopPropagation(); handleSelectMatch(m); }}
-                              className={`relative inline cursor-pointer ${theme.bg} ${
-                                isActive ? "ring-2 ring-blue-500" : ""
-                              }`}
-                              title={`${m.similarity.toFixed(1)}% — ${m.label.replace(/_/g, " ")}`}
-                            >
-                              <span
-                                className={`absolute -top-3 -left-[10px] w-[14px] h-[14px] flex items-center justify-center text-[8px] font-bold text-white border ${theme.badge} ${theme.border} z-10 rounded-sm`}
-                              >
-                                {num}
-                              </span>
-                              {sentence}
-                            </span>{" "}
-                          </span>
-                        );
-                      })}
+                        })}
+                      </div>
                     </div>
 
                     {/* Page number footer */}
-                    <div className="absolute bottom-4 left-0 right-0 text-center text-[10px] text-gray-300 font-sans">
+                    <div className="absolute bottom-3 left-0 right-0 text-center text-[10px] text-gray-300 font-sans select-none">
                       {page.page} / {report.total_pages}
                     </div>
                   </div>
@@ -550,10 +586,44 @@ function TextOnlyView({
       </div>
 
       {/* Text-Only Columns */}
-      <div ref={textReportRef} className="flex flex-1 min-h-0 p-3 space-x-4 bg-white overflow-hidden">
+      <div ref={textReportRef} className="flex flex-1 min-h-0 bg-white overflow-hidden">
 
         {/* Left Column: Full Document Text (all pages) */}
-        <div className="w-[60%] overflow-y-auto pr-4 pb-32">
+        <div className="w-[60%] overflow-y-auto pr-4 pb-32 p-4">
+          {/* Report Summary Header */}
+          <div className="bg-gray-50 rounded-lg border border-gray-200 p-6 mb-6">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-blue-600 text-xl font-bold">&#10003;</span>
+              <span className="text-gray-800 text-lg font-bold">NSU Plagiarism Report</span>
+            </div>
+            <h2 className="text-base font-bold text-gray-900 mb-2 break-words">{report.document_name}</h2>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-gray-500">
+              <span><strong className="text-gray-800">{Math.round(report.overall_plagiarism_percent)}%</strong> similarity</span>
+              <span>{report.total_pages} pages</span>
+              <span>{report.total_sentences} sentences</span>
+              <span>{report.total_flagged} flagged</span>
+            </div>
+            {sourceStats.length > 0 && (
+              <div className="mt-3 pt-3 border-t border-gray-200">
+                <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">Sources Found</div>
+                <div className="space-y-1">
+                  {sourceStats.map((src) => {
+                    const srcColor = sourceColorMap.get(src.file) || "gray";
+                    const srcTheme = getColorTheme(srcColor);
+                    return (
+                      <div key={src.num} className="flex items-center gap-2 text-xs">
+                        <span className={`font-bold ${srcTheme.text} w-4 text-center`}>{src.num}</span>
+                        <span className="text-gray-600 truncate flex-1" title={src.file}>{src.file}</span>
+                        <span className="text-gray-400 shrink-0">{src.matchCount} matches &middot; {src.pct}%</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Pages */}
           {report.pages.map((page) => {
             const sentences = page.all_sentences?.length
               ? page.all_sentences
@@ -564,20 +634,19 @@ function TextOnlyView({
             return (
               <div
                 key={page.page}
-                className="bg-white border border-gray-200 shadow-sm p-8 mb-6 relative"
-                style={{ minHeight: 400, pageBreakAfter: 'always' }}
+                className="bg-white border border-gray-200 rounded-lg shadow-sm p-5 mb-5 relative"
+                style={{ minHeight: 200, pageBreakAfter: 'always' }}
               >
-                <div className="text-xs font-bold text-gray-400 mb-2 uppercase tracking-widest border-b border-gray-200 pb-1">
-                  Page {page.page}
+                <div className="text-[10px] font-bold text-gray-400 mb-2 uppercase tracking-widest border-b border-gray-100 pb-1.5">
+                  Page {page.page} of {report.total_pages}
                   <span className="font-normal ml-2 text-gray-300">
                     {page.flagged_sentences}/{page.total_sentences} flagged
                   </span>
                 </div>
 
-                <div className="text-sm leading-relaxed text-gray-800">
+                <div className="text-sm leading-7 text-gray-800 text-justify">
                   {sentences.map((sentence, idx) => {
                     const entry = matchLookup.get(sentence);
-
                     if (!entry) {
                       return (
                         <span key={`${page.page}-t-${idx}`}>
@@ -585,12 +654,10 @@ function TextOnlyView({
                         </span>
                       );
                     }
-
                     const { num, match: m } = entry;
                     const isExcluded = excluded.has(num);
                     const color = sourceColorMap.get(m.source_file) || "gray";
                     const theme = getColorTheme(color);
-
                     if (isExcluded) {
                       return (
                         <span key={`${page.page}-t-${idx}`} className="text-gray-400 line-through">
@@ -598,12 +665,11 @@ function TextOnlyView({
                         </span>
                       );
                     }
-
                     return (
-                      <span key={`${page.page}-t-${idx}`}>
+                      <span key={`${page.page}-t-${idx}`} className="relative inline my-1">
                         <span
                           onClick={() => scrollToMatch(num)}
-                          className={`${theme.bg} px-0.5 rounded-sm cursor-pointer ${
+                          className={`${theme.bg} px-0.5 py-0.5 rounded-sm cursor-pointer ${
                             activeMatchNum === num ? "ring-2 ring-blue-500" : ""
                           }`}
                           title={`Match #${num} — click to see details`}
@@ -616,7 +682,7 @@ function TextOnlyView({
                 </div>
 
                 {/* Page number footer */}
-                <div className="absolute bottom-2 left-0 right-0 text-center text-[10px] text-gray-300 font-sans">
+                <div className="text-center text-[10px] text-gray-300 font-sans mt-3 pt-1.5 border-t border-gray-100 select-none">
                   {page.page} / {report.total_pages}
                 </div>
               </div>
@@ -625,7 +691,7 @@ function TextOnlyView({
         </div>
 
         {/* Right Column: Detailed Sources */}
-        <div className="w-[40%] overflow-y-auto pl-3 border-l border-gray-200">
+        <div className="w-[40%] overflow-y-auto pl-4 p-4 border-l border-gray-200">
           {allMatches.map(({ num, match }) => {
             const wordCount = match.test_sentence.split(/\s+/).filter(Boolean).length;
             const simPct = Math.round(match.similarity);

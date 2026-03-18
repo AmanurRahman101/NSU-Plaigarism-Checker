@@ -36,11 +36,48 @@ def _migrate_owner_flag():
     finally:
         db.close()
 
+<<<<<<< HEAD
+=======
+
+def _migrate_check_report_assets():
+    inspector = inspect(engine)
+    if "check_reports" not in inspector.get_table_names():
+        return
+
+    columns = [c["name"] for c in inspector.get_columns("check_reports")]
+    statements: list[str] = []
+    if "checked_pdf_path" not in columns:
+        statements.append("ALTER TABLE check_reports ADD COLUMN checked_pdf_path VARCHAR")
+    if "checked_pdf_filename" not in columns:
+        statements.append("ALTER TABLE check_reports ADD COLUMN checked_pdf_filename VARCHAR")
+    if "check_mode" not in columns:
+        statements.append("ALTER TABLE check_reports ADD COLUMN check_mode VARCHAR DEFAULT 'single'")
+    if "bulk_run_id" not in columns:
+        statements.append("ALTER TABLE check_reports ADD COLUMN bulk_run_id VARCHAR")
+
+    if statements:
+        with engine.begin() as conn:
+            for statement in statements:
+                conn.execute(text(statement))
+
+    if "check_mode" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE check_reports SET check_mode = 'single' WHERE check_mode IS NULL"))
+
+>>>>>>> origin/amanur
 try:
     _migrate_owner_flag()
 except Exception:
     pass  # table may not exist yet on a fresh DB
 
+<<<<<<< HEAD
+=======
+try:
+    _migrate_check_report_assets()
+except Exception:
+    pass
+
+>>>>>>> origin/amanur
 app = FastAPI(title="NSU Plagiarism Checker", version="1.0.0")
 
 app.add_middleware(

@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 from pydantic import BaseModel, field_validator
+=======
+from pydantic import BaseModel, Field, field_validator
+>>>>>>> origin/amanur
 from typing import Optional, List
 from datetime import datetime, timezone
 
@@ -51,14 +55,46 @@ class UserInfo(BaseModel):
 
 # ── Plagiarism Report ────────────────────────────────────────────
 
+class MatchSourceCandidate(BaseModel):
+    source_id: str
+    source_number: int
+    source_color: str
+    source_file: str
+    source_page: int
+    source_dataset: str
+    similarity: float
+    source_text: str
+
+
+class SourceSummary(BaseModel):
+    source_id: str
+    source_number: int
+    source_color: str
+    source_file: str
+    source_dataset: str
+    matched_sentences: int
+    matched_pages: List[int]
+    contribution_percent: float
+    average_similarity: float
+    highest_similarity: float
+    preview_text: str
+
+
 class SentenceMatch(BaseModel):
+    match_id: str
+    sentence_index: int
     test_sentence: str
     source_text: str
+    source_id: str
+    source_number: int
+    source_color: str
+    source_dataset: str
     source_file: str
     source_page: int
     similarity: float
     label: str
     ai_explanation: Optional[str] = None
+    alternatives: List[MatchSourceCandidate] = Field(default_factory=list)
 
 
 class PageResult(BaseModel):
@@ -77,6 +113,8 @@ class PlagiarismReport(BaseModel):
     total_sentences: int
     total_flagged: int
     overall_plagiarism_percent: float
+    source_overview: List[SourceSummary] = Field(default_factory=list)
+    all_sources: List[SourceSummary] = Field(default_factory=list)
     pages: List[PageResult]
 
 
@@ -89,6 +127,9 @@ class CheckHistoryItem(BaseModel):
     total_pages: int
     total_sentences: int
     total_flagged: int
+    check_mode: str = "single"
+    bulk_run_id: Optional[str] = None
+    checked_pdf_filename: Optional[str] = None
     created_at: datetime
 
     @field_validator("created_at", mode="before")
@@ -109,6 +150,9 @@ class CheckHistoryDetail(BaseModel):
     total_pages: int
     total_sentences: int
     total_flagged: int
+    check_mode: str = "single"
+    bulk_run_id: Optional[str] = None
+    checked_pdf_filename: Optional[str] = None
     report_json: str
     created_at: datetime
 

@@ -6,16 +6,49 @@ export type SimilarityLabel =
   | "MODERATE_SIMILARITY"
   | "LOW_SIMILARITY";
 
+export interface MatchSourceCandidate {
+  source_id: string;
+  source_number: number;
+  source_color: string;
+  source_file: string;
+  source_page: number;
+  source_dataset: string;
+  similarity: number;
+  source_text: string;
+}
+
+export interface SourceSummary {
+  source_id: string;
+  source_number: number;
+  source_color: string;
+  source_file: string;
+  source_dataset: string;
+  matched_sentences: number;
+  matched_pages: number[];
+  contribution_percent: number;
+  average_similarity: number;
+  highest_similarity: number;
+  preview_text: string;
+}
+
 // ── Plagiarism report payload ────────────────────────────────────
 
 export interface SentenceMatch {
+  match_id: string;
+  document_page: number;
+  sentence_index: number;
   test_sentence: string;
   source_text: string;
+  source_id: string;
+  source_number: number;
+  source_color: string;
+  source_dataset: string;
   source_file: string;
   source_page: number;
   similarity: number; // 0-100
   label: SimilarityLabel;
   ai_explanation?: string | null;
+  alternatives: MatchSourceCandidate[];
 }
 
 export interface PageResult {
@@ -34,6 +67,8 @@ export interface PlagiarismReport {
   total_sentences: number;
   total_flagged: number;
   overall_plagiarism_percent: number;
+  source_overview: SourceSummary[];
+  all_sources: SourceSummary[];
   pages: PageResult[];
 }
 
@@ -72,10 +107,14 @@ export interface CheckHistoryItem {
   total_pages: number;
   total_sentences: number;
   total_flagged: number;
+  check_mode: "single" | "bulk";
+  bulk_run_id?: string | null;
+  checked_pdf_filename?: string | null;
   created_at: string;
 }
 
 export interface CheckHistoryDetail extends CheckHistoryItem {
+  checked_pdf_filename?: string | null;
   report_json: string;
 }
 
