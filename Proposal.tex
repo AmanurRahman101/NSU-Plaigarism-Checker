@@ -1,0 +1,295 @@
+\documentclass[lettersize,onecolumn,journal]{IEEEtran}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage[nospace,compress,sort]{cite}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{multirow}
+\usepackage{makecell}
+
+\hyphenation{op-tical net-works semi-conduc-tor IEEE-Xplore}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\bfseries,
+  frame=single,
+  breaklines=true
+}
+
+\begin{document}
+
+\title{[CSE299(10) - Group\#5] Project Proposal:\\NSU Verity: A Local RAG-Based Plagiarism Detection System for North South University}
+
+\author{
+Student Name 1 (ID: XXXXXXX) \\
+\texttt{student1@northsouth.edu}
+\\[0.4em]
+Student Name 2 (ID: XXXXXXX) \\
+\texttt{student2@northsouth.edu}
+}
+
+\maketitle
+
+\section{Introduction}
+Plagiarism detection has become an essential requirement in modern universities because instructors must evaluate originality across a growing number of student submissions. Commercial services such as Turnitin and iThenticate are widely used, but they introduce two major problems for an institution like North South University (NSU). First, they may be financially restrictive for student projects or departmental pilots. Second, they require student assignments, reports, and thesis documents to be uploaded to external cloud infrastructure, which raises privacy, data ownership, and long-term retention concerns.
+
+This project proposes \textbf{NSU Verity}, a fully local plagiarism detection platform designed around the academic and operational constraints of NSU. Instead of relying on cloud APIs, the system uses local embeddings, local large language models (LLMs), a local vector database, and a local web application stack. The project began as a simple plagiarism checking script but has evolved into a full-stack system that supports authentication, reference dataset management, report history, bulk processing workflows, and a report viewer with native PDF highlights.
+
+The long-term objective is to provide faculty members and students with an institution-friendly system that can be operated from a single laptop on a Local Area Network (LAN), while still achieving a professional user experience comparable to enterprise plagiarism tools.
+
+\section{Background and Related Work}
+Traditional plagiarism detection systems typically rely on string matching, fingerprinting, and internet-scale document indexing. These approaches are effective for direct copying, but they often struggle with paraphrased or semantically modified content unless backed by large-scale search infrastructure. Recent developments in vector embeddings and Retrieval-Augmented Generation (RAG) have made it possible to represent text semantically and compare documents based on meaning rather than only exact phrase overlap \cite{lewis2020rag,langchainDocs}.
+
+Vector databases such as ChromaDB allow text chunks to be embedded into dense vectors and indexed for fast nearest-neighbor retrieval \cite{chromadbDocs}. With a cosine-distance search space and a suitable embedding model, semantically similar sentences can be retrieved even when wording is changed. This capability is particularly relevant in academic plagiarism detection, where paraphrasing is common.
+
+At the same time, lightweight local model runners such as Ollama make it possible to execute both embedding models and compact LLMs on consumer hardware \cite{ollamaDocs}. In this project, a local embedding model is used to retrieve candidate matches, while a smaller generative model is used to explain the strongest detected overlap for human interpretation.
+
+On the interface side, systems such as Turnitin and iThenticate set a strong expectation for native PDF viewing, inline highlighting, and source-number overlays. Reproducing that user experience requires not only similarity detection, but also accurate mapping from extracted text back to visual PDF coordinates. Libraries such as PDF.js, React-PDF, and PDF-lib provide a foundation for such a viewer \cite{pdfjsDocs,reactPdfDocs,pdfLibDocs}.
+
+NSU Verity therefore builds on current trends in local AI inference, vector search, and web-based document rendering, while targeting a use case that prioritizes privacy, affordability, and practical deployment over internet-scale indexing.
+
+\section{Problem Identification}
+The project addresses four primary problems.
+
+\subsection{Cost and Accessibility}
+Commercial plagiarism detection platforms are difficult to justify for a student-led academic prototype or a department-level pilot. Subscription costs, licensing restrictions, and institutional onboarding overhead make experimentation difficult. A low-cost local system can provide immediate value for research, demonstrations, and faculty evaluation.
+
+\subsection{Data Privacy and Sovereignty}
+Student reports, assignments, and research drafts are sensitive academic records. Uploading them to an external service may conflict with institutional preferences for local control. A system that runs entirely on university-managed hardware helps preserve privacy and reduces dependence on third-party platforms.
+
+\subsection{Infrastructure Constraints at NSU}
+During project planning, it became clear that ordinary cloud hosting would not be cost-effective because the required models need roughly 5 GB of VRAM for comfortable local inference. In addition, notebook-style environments such as Google Colab are not suitable for a stable multi-user web application. This led to a LAN-first deployment strategy in which a faculty or lab laptop acts as the host machine. However, campus networking issues such as access-point isolation may limit direct peer-to-peer access, making a fallback remote tunneling strategy necessary.
+
+\subsection{Accuracy and User Experience Limitations}
+A basic sentence-by-sentence similarity script is not sufficient for institutional use. Faculty need the system to detect literal copy-paste segments, paraphrased content, and cross-document overlap, while also presenting the results in an understandable report. This requires a better comparison engine, source grouping, color-coded evidence, and a professional report viewer with PDF-native highlight overlays.
+
+\section{Solution Methodology}
+NSU Verity is proposed as a privacy-first, LAN-hosted plagiarism detection system that combines retrieval-based similarity search with exact-text evidence and lightweight local LLM assistance. The system architecture is shown conceptually in Fig.~\ref{fig:architecture}.
+
+\begin{figure}[!t]
+\centering
+\fbox{\parbox{0.9\linewidth}{
+\centering
+\vspace{0.6cm}
+Placeholder for system architecture diagram\\
+Frontend (React) $\rightarrow$ Backend (FastAPI) $\rightarrow$ SQLite + ChromaDB + Ollama\\
+\vspace{0.6cm}
+}}
+\caption{Planned high-level architecture of NSU Verity.}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Overall Architecture}
+The project follows a three-tier architecture:
+\begin{itemize}
+  \item \textbf{Frontend:} React 19, TypeScript 5.9, Vite 7, Tailwind CSS 4, React-PDF, and PDF-lib.
+  \item \textbf{Backend:} FastAPI, SQLAlchemy, SQLite, bcrypt, and JWT-based authentication.
+  \item \textbf{AI and Retrieval Layer:} ChromaDB, LangChain integrations, Ollama embeddings using \texttt{nomic-embed-text}, and local LLM explanations using \texttt{llama3.2:3b}.
+\end{itemize}
+
+All runtime components are designed to execute on a single machine. The SQLite database stores users and report history, ChromaDB stores embedded reference chunks, and Ollama hosts the local models. This minimizes external dependencies and keeps the system deployable even in a constrained lab setting.
+
+\subsection{Reference Ingestion Pipeline}
+Reference PDFs are uploaded into either an admin-controlled global dataset or a user-specific private dataset. During ingestion, each PDF is parsed using \texttt{PyPDFLoader}, split using a recursive text splitter, and embedded into ChromaDB. The current implementation uses a chunk size of 500 characters with 200 characters of overlap, which is intended to preserve cross-sentence context while still keeping chunks retrieval-friendly.
+
+\begin{figure}[!t]
+\centering
+\fbox{\parbox{0.9\linewidth}{
+\centering
+\vspace{0.6cm}
+Placeholder for ingestion pipeline diagram\\
+PDF upload $\rightarrow$ text extraction $\rightarrow$ chunking $\rightarrow$ embedding $\rightarrow$ ChromaDB storage\\
+\vspace{0.6cm}
+}}
+\caption{Reference ingestion workflow for global and private datasets.}
+\label{fig:ingestion}
+\end{figure}
+
+Each stored chunk is tagged with ownership metadata, such as \texttt{admin} or \texttt{user\_<id>}, so that searches can later be filtered by dataset. This enables multi-tenancy without duplicating the entire system for each user.
+
+\subsection{Comparison and Detection Engine}
+The comparison engine is built around a hybrid strategy instead of relying on embeddings alone. Each uploaded test document is parsed page by page, normalized, and split into sentences. For each sentence, the system retrieves the top-\(k\) nearest neighbors from ChromaDB, where \(k = 10\) in the current implementation. Similarity is computed from cosine distance using:
+\begin{equation}
+\text{similarity} = (1 - \text{cosine\_distance}) \times 100
+\end{equation}
+
+The result is then assigned to one of several categories:
+\begin{itemize}
+  \item \textbf{DIRECT\_COPY:} \( \geq 90\% \)
+  \item \textbf{HIGH\_SIMILARITY:} \(70\%-89\%\)
+  \item \textbf{MODERATE\_SIMILARITY:} \(50\%-69\%\)
+  \item \textbf{LOW\_SIMILARITY:} \(30\%-49\%\)
+\end{itemize}
+
+To better approximate institutional plagiarism tools, the system also performs exact contiguous word-run analysis. A sentence is considered supported by strong textual evidence only when an exact phrase of at least 8 consecutive words is found in a source document. This improves the precision of literal copy detection and avoids over-reporting based on weak semantic similarity alone.
+
+The engine also includes:
+\begin{itemize}
+  \item a common-text suppression rule to avoid flagging very short generic academic phrases that appear in many documents,
+  \item concatenated source-text fallback to catch matches spanning chunk boundaries,
+  \item paraphrase labeling when semantic similarity is high but exact textual overlap is insufficient,
+  \item per-source aggregation so multiple matches from the same document are grouped into a single source summary.
+\end{itemize}
+
+\begin{figure}[!t]
+\centering
+\fbox{\parbox{0.9\linewidth}{
+\centering
+\vspace{0.6cm}
+Placeholder for plagiarism workflow diagram\\
+Test PDF $\rightarrow$ sentence split $\rightarrow$ vector search + exact match $\rightarrow$ source grouping $\rightarrow$ report generation\\
+\vspace{0.6cm}
+}}
+\caption{Hybrid plagiarism detection workflow used by NSU Verity.}
+\label{fig:workflow}
+\end{figure}
+
+\subsection{LLM-Assisted Explanations}
+In addition to similarity scoring, the backend uses a local LLM to generate phrase-level explanations for the strongest matches. The prompt asks the model to compare the test sentence and the candidate source sentence, identify similar phrases, and classify the overlap as direct copy, paraphrase, or similar idea. This feature is not intended to replace the detection engine; rather, it acts as a human-readable assistant for instructors reviewing a report.
+
+\subsection{PDF-Native Report Viewer}
+One of the most important engineering goals of the project is to achieve a Turnitin-style viewer rather than a plain HTML report. For this reason, the frontend uses React-PDF and PDF.js to render the original checked document while overlaying plagiarism evidence directly on top of the PDF canvas. The rendering stack follows four layers:
+\begin{enumerate}
+  \item the PDF canvas,
+  \item the invisible text layer,
+  \item semi-transparent highlight rectangles,
+  \item source-number badges.
+\end{enumerate}
+
+Because backend text extraction and browser-side PDF extraction are not perfectly identical, the viewer uses multiple fuzzy matching strategies to locate sentence boundaries reliably. These strategies include exact matching, punctuation-stripped matching, prefix matching, suffix matching, and middle-chunk fallback matching. The same philosophy is reused when generating downloadable annotated PDFs using PDF-lib.
+
+\begin{figure}[!t]
+\centering
+\fbox{\parbox{0.9\linewidth}{
+\centering
+\vspace{0.6cm}
+Placeholder for PDF highlighting diagram\\
+Canvas + text layer + overlay divs + numbered badges\\
+\vspace{0.6cm}
+}}
+\caption{Conceptual PDF overlay approach for native plagiarism highlighting.}
+\label{fig:pdfhighlight}
+\end{figure}
+
+\subsection{Authentication, Roles, and Dataset Control}
+NSU Verity includes JWT-based authentication and role-sensitive access control. The first registered user becomes the central administrator, while subsequent users are created as regular users unless promoted. Administrators can manage a shared global dataset, whereas regular users can maintain their own private datasets. During a plagiarism check, users may select whether to compare against:
+\begin{itemize}
+  \item only the admin global corpus,
+  \item only their private corpus,
+  \item both datasets,
+  \item or specific files from either dataset.
+\end{itemize}
+
+This design is important because instructors may want to compare student work against a curated course repository, whereas students or researchers may want a private sandbox for drafts and experiments.
+
+\subsection{Bulk Processing and Concurrency Strategy}
+The system supports both single-file and bulk-file workflows. Bulk checks are currently handled in a controlled sequential manner to avoid exhausting the VRAM and memory budget of the host machine. This is a practical design choice because the retrieval stage is relatively lightweight, but LLM-backed explanation generation and PDF processing are more resource-sensitive.
+
+For multi-user faculty deployment, the project proposes a serialized request queue so that simultaneous submissions can be accepted but processed in a safe order. This approach is especially appropriate for an RTX 3050-based host where stability is more important than raw throughput.
+
+\subsection{Deployment Strategy}
+The preferred deployment model is LAN hosting from a faculty-controlled laptop or departmental workstation. The frontend can be served through Vite while proxying API requests to the FastAPI backend. This arrangement keeps all inference local and avoids recurring cloud costs.
+
+However, because campus Wi-Fi networks may isolate devices from one another, the project also considers secure remote tunneling as a fallback. Using a tunneling service such as Ngrok allows faculty members to evaluate the system from outside the immediate network without moving the core application to the cloud. This preserves the local runtime model while making external testing feasible.
+
+\begin{figure}[!t]
+\centering
+\fbox{\parbox{0.9\linewidth}{
+\centering
+\vspace{0.6cm}
+Placeholder for report viewer screenshot\\
+Insert UI image of summary banner, PDF pane, and source pane\\
+\vspace{0.6cm}
+}}
+\caption{Placeholder for the NSU Verity report viewer interface.}
+\label{fig:ui}
+\end{figure}
+
+\section{Expected Timeline}
+The proposal is aligned with the observed weekly progression of the project.
+
+\subsection{Weeks 1--2: Foundational Setup}
+\begin{itemize}
+  \item Define the system scope and feasibility.
+  \item Set up FastAPI, React, TypeScript, SQLite, and ChromaDB.
+  \item Integrate Ollama with \texttt{nomic-embed-text} and \texttt{llama3.2:3b}.
+  \item Establish a fully local runtime architecture.
+\end{itemize}
+
+\subsection{Week 3: Core Breakthrough Phase}
+\begin{itemize}
+  \item Replace a basic report layout with a native PDF rendering workflow.
+  \item Design the canvas plus text-layer highlight strategy.
+  \item Refine the plagiarism engine using exact contiguous word matching in addition to vector retrieval.
+  \item Group matches by source document and assign color-coded identifiers.
+  \item Plan concurrency-safe processing for multiple student uploads.
+\end{itemize}
+
+\subsection{Week 4: Deployment and Faculty Testing Preparation}
+\begin{itemize}
+  \item Extend the database model to support \texttt{bulk\_run\_id} and \texttt{check\_mode}.
+  \item Prepare bulk checking workflows for batches of student papers.
+  \item Design selective reference deletion from ChromaDB using metadata filtering.
+  \item Prepare an Ngrok-based remote-access strategy for off-campus faculty testing.
+\end{itemize}
+
+\subsection{Weeks 5--6: Finalization}
+\begin{itemize}
+  \item Conduct user acceptance testing with faculty and selected students.
+  \item Improve UI clarity and system robustness.
+  \item Finalize technical documentation and presentation materials.
+  \item Prepare demonstration cases and evaluation results.
+\end{itemize}
+
+\section{Conclusion}
+This proposal presents NSU Verity as a practical, low-cost, and privacy-preserving plagiarism detection platform tailored to the needs of North South University. The project is motivated by the limitations of cloud-based academic integrity tools and addresses those limitations through a local RAG-based architecture that combines semantic retrieval, exact-copy evidence, role-based dataset management, and PDF-native reporting.
+
+What distinguishes NSU Verity from a simple plagiarism script is the integration of real-world engineering concerns: multi-user workflows, report history, deployment on consumer hardware, institutional data privacy, and a user experience comparable to commercial products. If completed and validated successfully, the system can serve not only as a CSE 299 capstone outcome, but also as a foundation for a deployable academic tool for internal faculty use at NSU.
+
+\section*{References}
+\begin{thebibliography}{99}
+
+\bibitem{lewis2020rag}
+P. Lewis, E. Perez, A. Piktus, F. Petroni, V. Karpukhin, N. Goyal, H. Kuttler, M. Lewis, W.-t. Yih, T. Rocktaschel, S. Riedel, and D. Kiela, ``Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks,'' in \textit{Advances in Neural Information Processing Systems}, vol. 33, 2020.
+
+\bibitem{langchainDocs}
+LangChain, ``LangChain Documentation,'' [Online]. Available: \url{https://python.langchain.com/}. [Accessed: Mar. 18, 2026].
+
+\bibitem{chromadbDocs}
+Chroma, ``Chroma Documentation,'' [Online]. Available: \url{https://docs.trychroma.com/}. [Accessed: Mar. 18, 2026].
+
+\bibitem{ollamaDocs}
+Ollama, ``Ollama Documentation,'' [Online]. Available: \url{https://ollama.com/library}. [Accessed: Mar. 18, 2026].
+
+\bibitem{fastapiDocs}
+S. Ramirez, ``FastAPI Documentation,'' [Online]. Available: \url{https://fastapi.tiangolo.com/}. [Accessed: Mar. 18, 2026].
+
+\bibitem{sqlalchemyDocs}
+SQLAlchemy, ``SQLAlchemy 2.0 Documentation,'' [Online]. Available: \url{https://docs.sqlalchemy.org/}. [Accessed: Mar. 18, 2026].
+
+\bibitem{reactDocs}
+React, ``React Documentation,'' [Online]. Available: \url{https://react.dev/}. [Accessed: Mar. 18, 2026].
+
+\bibitem{reactPdfDocs}
+React-PDF, ``React-PDF Documentation,'' [Online]. Available: \url{https://github.com/wojtekmaj/react-pdf}. [Accessed: Mar. 18, 2026].
+
+\bibitem{pdfjsDocs}
+Mozilla, ``PDF.js,'' [Online]. Available: \url{https://mozilla.github.io/pdf.js/}. [Accessed: Mar. 18, 2026].
+
+\bibitem{pdfLibDocs}
+PDF-lib, ``PDF-lib Documentation,'' [Online]. Available: \url{https://pdf-lib.js.org/}. [Accessed: Mar. 18, 2026].
+
+\bibitem{turnitin}
+Turnitin, ``Turnitin Solutions for Higher Education,'' [Online]. Available: \url{https://www.turnitin.com/}. [Accessed: Mar. 18, 2026].
+
+\bibitem{ithenticate}
+iThenticate, ``iThenticate Plagiarism Detection,'' [Online]. Available: \url{https://www.ithenticate.com/}. [Accessed: Mar. 18, 2026].
+
+\end{thebibliography}
+
+\end{document}
+
+

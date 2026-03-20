@@ -138,7 +138,7 @@ export default function Login() {
               className="flex flex-wrap gap-3 mt-10"
               variants={staggerContainer}
               initial="hidden"
-              animate="visible"
+              animate="show"
             >
               {["AI-Powered", "Real-time Analysis", "PDF Support", "Secure"].map((feature) => (
                 <motion.span
@@ -188,7 +188,7 @@ export default function Login() {
             className="glass rounded-3xl p-8 sm:p-10 shadow-2xl"
             variants={scaleIn}
             initial="hidden"
-            animate="visible"
+            animate="show"
           >
             {/* Header */}
             <div className="text-center mb-8">

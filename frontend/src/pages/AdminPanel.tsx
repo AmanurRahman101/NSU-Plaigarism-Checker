@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { useSearchParams } from "react-router-dom";
 import { 
+  Check,
   Upload, 
   Trash2, 
   Users, 
@@ -48,7 +49,7 @@ const itemVariants = {
 
 export default function AdminPanel() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { isOwner } = useAuth();
+  const { isCentralAdmin } = useAuth();
   /* ── Reference state ─────────────────────────── */
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
@@ -56,6 +57,9 @@ export default function AdminPanel() {
   const [refsLoading, setRefsLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<string | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [deletingBulk, setDeletingBulk] = useState(false);
+  const [selectedRefs, setSelectedRefs] = useState<Set<string>>(new Set());
   const [activeTab, setActiveTab] = useState<"corpus" | "users">(
     searchParams.get("tab") === "users" ? "users" : "corpus"
   );
@@ -67,35 +71,32 @@ export default function AdminPanel() {
   const [demoting, setDemoting] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
-  // #region agent log
-  useEffect(() => {
-    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-1',hypothesisId:'H1',location:'AdminPanel.tsx:activeTab-effect',message:'activeTab changed',data:{activeTab},timestamp:Date.now()})}).catch(()=>{});
-  }, [activeTab]);
-  // #endregion
-
   /* ── Fetch refs ──────────────────────────────── */
   const fetchRefs = useCallback(async () => {
     const shouldShowLoading = refs.length === 0;
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-6',hypothesisId:'H13',location:'AdminPanel.tsx:fetchRefs:start',message:'fetchRefs called',data:{activeTabSnapshot:activeTab,refsCount:refs.length,shouldShowLoading},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     setRefsLoading(shouldShowLoading);
     try {
       const { data } = await api.get<RefFile[]>("/references/global");
       setRefs(data);
+      // Clean up selection if some files no longer exist
+      const availableNames = new Set(data.map((r: RefFile) => r.filename));
+      setSelectedRefs((prev) => {
+        const next = new Set(prev);
+        for (const name of next) {
+          if (!availableNames.has(name)) next.delete(name);
+        }
+        return next;
+      });
     } catch {
       /* ignore */
     } finally {
       setRefsLoading(false);
     }
-  }, [refs.length, activeTab]);
+  }, [refs.length]);
 
   /* ── Fetch users ─────────────────────────────── */
   const fetchUsers = useCallback(async () => {
     const shouldShowLoading = users.length === 0;
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-6',hypothesisId:'H13',location:'AdminPanel.tsx:fetchUsers:start',message:'fetchUsers called',data:{activeTabSnapshot:activeTab,usersCount:users.length,shouldShowLoading},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     setUsersLoading(shouldShowLoading);
     try {
       const { data } = await api.get<UserInfo[]>("/auth/users");
@@ -105,7 +106,7 @@ export default function AdminPanel() {
     } finally {
       setUsersLoading(false);
     }
-  }, [users.length, activeTab]);
+  }, [users.length]);
 
   /* Both tabs are always mounted (CSS show/hide), so load both on mount */
   useEffect(() => {
@@ -118,17 +119,8 @@ export default function AdminPanel() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // #region agent log
-  useEffect(() => {
-    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-2',hypothesisId:'H6',location:'AdminPanel.tsx:render-state-effect',message:'render state snapshot',data:{activeTab,showCorpus:activeTab==='corpus',showUsers:activeTab==='users',refsLoading,usersLoading,refsCount:refs.length,usersCount:users.length},timestamp:Date.now()})}).catch(()=>{});
-  }, [activeTab, refsLoading, usersLoading, refs.length, users.length]);
-  // #endregion
-
   useEffect(() => {
     const tab = searchParams.get("tab");
-    // #region agent log
-    fetch('http://127.0.0.1:7243/ingest/d08b7969-a4e0-4ebe-a790-58e01d89837d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runId:'admin-tab-debug-1',hypothesisId:'H2',location:'AdminPanel.tsx:searchParams-effect',message:'searchParams observed',data:{tabParam:tab,currentActiveTab:activeTab},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     if (tab === "users" || tab === "corpus") {
       setActiveTab(tab);
     }
@@ -186,6 +178,46 @@ export default function AdminPanel() {
     }
   };
 
+  const handleDeleteSelected = async () => {
+    if (selectedRefs.size === 0) return;
+    setConfirmBulkDelete(false);
+    setDeletingBulk(true);
+    let success = 0;
+    let failed = 0;
+    const array = Array.from(selectedRefs);
+    for (const filename of array) {
+      try {
+        await api.delete("/references/delete-global", { data: { filename } });
+        success++;
+      } catch {
+        failed++;
+      }
+    }
+    if (success) toast.success(`Deleted ${success} reference${success > 1 ? "s" : ""}.`);
+    if (failed) toast.error(`Failed to delete ${failed} reference${failed > 1 ? "s" : ""}.`);
+    
+    fetchRefs();
+    setDeletingBulk(false);
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedRefs.size === refs.length) {
+      setSelectedRefs(new Set());
+    } else {
+      setSelectedRefs(new Set(refs.map((r) => r.filename)));
+    }
+  };
+
+  const toggleSelect = (filename: string) => {
+    const next = new Set(selectedRefs);
+    if (next.has(filename)) {
+      next.delete(filename);
+    } else {
+      next.add(filename);
+    }
+    setSelectedRefs(next);
+  };
+
   /* ── User promote ────────────────────────────── */
   const handlePromote = async (userId: number) => {
     setPromoting(userId);
@@ -200,7 +232,7 @@ export default function AdminPanel() {
     }
   };
 
-  /* ── User demote (owner only) ────────────────── */
+  /* ── User demote (central admin only) ────────── */
   const handleDemote = async (userId: number) => {
     setDemoting(userId);
     try {
@@ -357,14 +389,48 @@ export default function AdminPanel() {
               {/* References List */}
               <motion.div variants={itemVariants} className="glass rounded-2xl overflow-hidden">
                 <div className="p-6 border-b border-slate-200 dark:border-white/10">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-bold text-slate-800 dark:text-zinc-100 flex items-center gap-2">
-                      <Database className="w-5 h-5 text-purple-600" />
-                      Global Corpus
-                    </h2>
-                    <span className="text-sm text-slate-500 dark:text-zinc-400">
-                      {refs.length} file{refs.length !== 1 ? "s" : ""} · {refs.reduce((sum, r) => sum + r.chunks, 0)} chunks
-                    </span>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <h2 className="text-lg font-bold text-slate-800 dark:text-zinc-100 flex items-center gap-2">
+                        <Database className="w-5 h-5 text-purple-600" />
+                        Global Corpus
+                      </h2>
+                      <span className="text-sm text-slate-500 dark:text-zinc-400">
+                        {refs.length} file{refs.length !== 1 ? "s" : ""} · {refs.reduce((sum, r) => sum + r.chunks, 0)} chunks
+                      </span>
+                    </div>
+                    {refs.length > 0 && (
+                      <div className="flex items-center gap-4">
+                        <button
+                          type="button"
+                          onClick={toggleSelectAll}
+                          className={`selection-chip selection-chip--purple ${selectedRefs.size === refs.length && refs.length > 0 ? "is-active" : ""}`}
+                        >
+                          <span className="selection-indicator" aria-hidden="true">
+                            <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                          </span>
+                          <span className="text-sm font-medium">Select All</span>
+                        </button>
+                        {selectedRefs.size > 0 && (
+                          <button
+                            onClick={() => setConfirmBulkDelete(true)}
+                            disabled={deletingBulk}
+                            className="inline-flex items-center gap-2 rounded-full border border-red-200/70 bg-red-500 px-3.5 py-2 text-sm font-semibold text-white shadow-[0_12px_28px_rgba(239,68,68,0.22)] transition-all hover:-translate-y-0.5 hover:bg-red-600 disabled:opacity-50 dark:border-red-400/15 dark:bg-red-600 dark:hover:bg-red-500"
+                          >
+                            {deletingBulk ? (
+                              <motion.div
+                                className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full"
+                                animate={{ rotate: 360 }}
+                                transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                              />
+                            ) : (
+                              <Trash2 className="w-4 h-4" />
+                            )}
+                            Delete ({selectedRefs.size})
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -389,14 +455,25 @@ export default function AdminPanel() {
                         initial={{ opacity: 0, x: -20 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: index * 0.03 }}
-                        className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition-colors group"
+                        className={`flex items-center justify-between p-4 transition-colors group ${selectedRefs.has(ref.filename) ? "bg-purple-50/80 dark:bg-purple-900/12" : "hover:bg-slate-50 dark:hover:bg-zinc-800/50"}`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
+                          <button
+                            type="button"
+                            aria-pressed={selectedRefs.has(ref.filename)}
+                            aria-label={`Select ${ref.filename}`}
+                            onClick={() => toggleSelect(ref.filename)}
+                            className={`selection-toggle selection-toggle--purple shrink-0 ${selectedRefs.has(ref.filename) ? "is-active" : ""}`}
+                          >
+                            <span className="selection-indicator" aria-hidden="true">
+                              <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                            </span>
+                          </button>
                           <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-900/20 flex items-center justify-center flex-shrink-0">
                             <FileText className="w-5 h-5 text-purple-600 dark:text-purple-400" />
                           </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-slate-700 dark:text-zinc-300 truncate">
+                          <div className="min-w-0 pr-4">
+                            <p className="text-sm font-medium text-slate-700 dark:text-zinc-300 truncate" title={ref.filename}>
                               {ref.filename}
                             </p>
                             <p className="text-xs text-slate-500">{ref.chunks} chunks</p>
@@ -405,7 +482,7 @@ export default function AdminPanel() {
                         <button
                           onClick={() => setConfirmTarget(ref.filename)}
                           disabled={deleting === ref.filename}
-                          className="p-2 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-all disabled:opacity-50"
+                          className="p-2 shrink-0 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-all disabled:opacity-50"
                         >
                           {deleting === ref.filename ? (
                             <motion.div
@@ -425,6 +502,23 @@ export default function AdminPanel() {
           </div>
         </div>
 
+        <ConfirmModal
+          open={!!confirmTarget}
+          title="Delete Reference"
+          message={`Are you sure you want to delete "${confirmTarget}" from the global corpus? This action cannot be undone.`}
+          onConfirm={() => confirmTarget && handleDelete(confirmTarget)}
+          onCancel={() => setConfirmTarget(null)}
+        />
+
+        <ConfirmModal
+          open={confirmBulkDelete}
+          title="Delete Selected References"
+          message={`Are you sure you want to delete ${selectedRefs.size} selected file${selectedRefs.size !== 1 ? "s" : ""} from the global corpus? This action cannot be undone.`}
+          confirmText={`Delete ${selectedRefs.size}`}
+          onConfirm={handleDeleteSelected}
+          onCancel={() => setConfirmBulkDelete(false)}
+        />
+
         {/* Users Tab */}
         <div className={activeTab === "users" ? "" : "hidden"}>
           <div className="space-y-6">
@@ -436,7 +530,7 @@ export default function AdminPanel() {
                       How user/admin assignment works
                     </p>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1">
-                      New accounts are created from the Sign Up page as regular users. The very first account (owner) has full control and can both promote and demote users. Other admins can only promote users.
+                      New accounts are created from the Sign Up page as regular users. The first account is the central admin and can both promote and demote users. Other admins can only promote users.
                     </p>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
@@ -521,12 +615,12 @@ export default function AdminPanel() {
                               </p>
                               {user.role === "admin" && (
                                 <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-                                  user.is_owner
+                                  (user.is_central_admin ?? user.is_owner)
                                     ? "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400"
                                     : "bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400"
                                 }`}>
                                   <Crown className="w-3 h-3" />
-                                  {user.is_owner ? "Owner" : "Admin"}
+                                  {(user.is_central_admin ?? user.is_owner) ? "Central admin" : "Admin"}
                                 </span>
                               )}
                             </div>
@@ -561,7 +655,7 @@ export default function AdminPanel() {
                               )}
                             </motion.button>
                           )}
-                          {isOwner && user.role === "admin" && !user.is_owner && (
+                          {isCentralAdmin && user.role === "admin" && !(user.is_central_admin ?? user.is_owner) && (
                             <motion.button
                               onClick={() => handleDemote(user.id)}
                               disabled={demoting === user.id}
