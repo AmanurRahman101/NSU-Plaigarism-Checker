@@ -18,10 +18,15 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const nav = useNavigate();
+  const nsuIdError = "NSU ID must be exactly 10 digits";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    if (!/^\d{10}$/.test(nsuId)) {
+      setError(nsuIdError);
+      return;
+    }
     setLoading(true);
     try {
       const endpoint = isRegister ? "/auth/register" : "/auth/login";
@@ -222,9 +227,10 @@ export default function Login() {
             <AnimatePresence mode="wait">
               {error && (
                 <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
+                  initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                  transition={{ duration: 0.18, ease: "easeOut" }}
                   className="mb-6 p-4 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-sm"
                 >
                   {error}
@@ -284,9 +290,19 @@ export default function Login() {
                   type="text"
                   placeholder="NSU ID"
                   value={nsuId}
-                  onChange={(e) => setNsuId(e.target.value)}
+                  onChange={(e) => {
+                    const digitsOnly = e.target.value.replace(/\D/g, "").slice(0, 10);
+                    setNsuId(digitsOnly);
+                    if (error) {
+                      setError("");
+                    }
+                  }}
+                  inputMode="numeric"
+                  pattern="\d{10}"
+                  maxLength={10}
                   className="w-full pl-12 pr-4 py-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 text-slate-800 dark:text-zinc-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200"
                   required
+                  title={nsuIdError}
                 />
               </div>
 

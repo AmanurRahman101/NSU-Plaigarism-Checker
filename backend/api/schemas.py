@@ -5,14 +5,22 @@ from datetime import datetime, timezone
 
 # ── Auth ──────────────────────────────────────────────────────────
 
-class UserRegister(BaseModel):
+class _NsuIdValidationMixin(BaseModel):
+    @field_validator("nsu_id", check_fields=False)
+    @classmethod
+    def _validate_nsu_id(cls, value: str) -> str:
+        if not value.isdigit() or len(value) != 10:
+            raise ValueError("NSU ID must be exactly 10 digits")
+        return value
+
+class UserRegister(_NsuIdValidationMixin):
     nsu_id: str
     full_name: str
     email: str
     password: str
 
 
-class UserLogin(BaseModel):
+class UserLogin(_NsuIdValidationMixin):
     nsu_id: str
     password: str
 

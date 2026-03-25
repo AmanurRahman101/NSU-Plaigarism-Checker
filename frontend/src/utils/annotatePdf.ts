@@ -1,10 +1,9 @@
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import type { TextItem } from "pdfjs-dist/types/src/display/api";
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { PageResult } from "../types";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
-// Ensure worker is configured
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {

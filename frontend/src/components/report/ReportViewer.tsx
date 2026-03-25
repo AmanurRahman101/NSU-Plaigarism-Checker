@@ -1,9 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { motion } from "framer-motion";
-import { Download, FileStack, LoaderCircle, X } from "lucide-react";
+import { Download, LoaderCircle } from "lucide-react";
 import type { PlagiarismReport, SentenceMatch } from "../../types";
 import { annotatePdf } from "../../utils/annotatePdf";
-import SummaryBanner from "./SummaryBanner";
 import SourcePane from "./SourcePane";
 import LegacyReportViewer from "./LegacyReportViewer";
 import PdfDocumentPane from "./PdfDocumentPane";
@@ -11,6 +10,12 @@ import PdfDocumentPane from "./PdfDocumentPane";
 interface Props {
   report: PlagiarismReport;
   pdfUrl?: string | null;
+}
+
+function getSimilarityColor(percent: number): string {
+  if (percent >= 70) return "text-red-600 dark:text-red-400";
+  if (percent >= 40) return "text-amber-600 dark:text-amber-400";
+  return "text-emerald-600 dark:text-emerald-400";
 }
 
 export default function ReportViewer({ report, pdfUrl }: Props) {
@@ -41,17 +46,10 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
     }
   }, [pdfUrl, report, downloading]);
 
-  const activeSource = useMemo(
-    () => report.source_overview.find(s => s.source_id === selectedSourceId),
-    [report.source_overview, selectedSourceId],
-  );
-
   const focusSource = (sourceId: string | null) => {
     setSelectedSourceId(sourceId);
     setPdfScrollTargetMatchId(null);
-    if (!sourceId) {
-      return;
-    }
+    if (!sourceId) return;
 
     const nextMatch = report.pages
       .flatMap((page) => page.matches)
@@ -75,65 +73,64 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
     setPdfScrollTargetMatchId(match.match_id);
   };
 
+  const handleViewSource = useCallback((match: SentenceMatch) => {
+    setActiveMatch(match);
+    setSelectedSourceId(match.source_id);
+  }, []);
+
   if (!pdfUrl) {
     return <LegacyReportViewer report={report} />;
   }
 
+  const totalSources = report.source_overview.length;
+  const totalMatches = report.pages.reduce((sum, p) => sum + p.matches.length, 0);
+
   return (
     <motion.div
-      className="space-y-5"
+      className="flex flex-col rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden bg-white dark:bg-zinc-950 h-[calc(100vh-10rem)] min-h-[520px]"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      transition={{ duration: 0.4 }}
+      transition={{ duration: 0.3 }}
     >
-      <SummaryBanner report={report} />
-
-      <motion.div
-        className="glass rounded-2xl p-4 sm:p-5"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center justify-between w-full sm:w-auto sm:flex-1 gap-4">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-zinc-100">
-              <FileStack className="w-4 h-4 text-blue-500" />
-              Document View
-            </div>
-
-            {activeSource && (
-              <div className="ml-auto hidden sm:flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400 rounded-full border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-zinc-900/60 px-3 py-1.5 backdrop-blur-md">
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: activeSource.source_color }} />
-                <span className="font-medium truncate max-w-[12rem]">Focused: {activeSource.source_file}</span>
-                <div className="w-px h-3 bg-slate-200 dark:bg-white/10 mx-0.5" />
-                <button
-                  type="button"
-                  onClick={() => focusSource(null)}
-                  className="flex items-center gap-1 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors font-semibold"
-                >
-                  <X className="w-3 h-3" />
-                  Clear focus
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={handleDownload}
-              disabled={downloading}
-              className="w-full sm:w-auto inline-flex justify-center items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-4 py-2.5 sm:py-2 text-xs font-semibold text-slate-700 transition-all hover:border-slate-300 hover:bg-white dark:border-white/10 dark:bg-zinc-900/50 dark:text-zinc-200 dark:hover:border-white/20 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-            >
-              {downloading ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-              {downloading ? "Generating…" : "Download Annotated PDF"}
-            </button>
-          </div>
+      {/* ── Top strip ── */}
+      <div className="shrink-0 flex items-center gap-4 px-4 sm:px-5 py-2.5 bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-white/10">
+        <div className="flex-1 min-w-0 flex items-center gap-3">
+          <h1 className="text-sm font-semibold text-slate-800 dark:text-zinc-100 truncate">
+            {report.document_name}
+          </h1>
+          <span className="hidden sm:inline text-xs text-slate-400 dark:text-zinc-500 whitespace-nowrap">
+            {report.total_pages} pages &middot; {totalMatches} matches &middot; {totalSources} sources
+          </span>
         </div>
-      </motion.div>
 
-      <div className="grid gap-4 min-h-[700px] xl:grid-cols-[minmax(0,7fr)_minmax(18rem,3fr)] xl:h-[82vh] xl:max-h-[82vh] xl:min-h-0 xl:items-stretch">
-        <motion.div className="glass rounded-[1.75rem] overflow-hidden shadow-lg min-h-[560px] xl:min-h-0 xl:h-full" initial={{ opacity: 0, x: -18 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.25, duration: 0.45 }}>
+        <div className="flex items-center gap-3 shrink-0">
+          <span className={`text-2xl font-bold tabular-nums leading-none ${getSimilarityColor(report.overall_plagiarism_percent)}`}>
+            {Math.round(report.overall_plagiarism_percent)}%
+          </span>
+          <span className="hidden sm:inline text-[10px] uppercase tracking-wider text-slate-400 dark:text-zinc-500 leading-tight">
+            similar
+          </span>
+
+          <div className="w-px h-6 bg-slate-200 dark:bg-white/10" />
+
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={downloading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90 transition-opacity disabled:opacity-50"
+          >
+            {downloading
+              ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" />
+              : <Download className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{downloading ? "Generating..." : "Download"}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ── Two-pane body ── */}
+      <div className="flex-1 min-h-0 grid xl:grid-cols-[1fr_340px] grid-rows-[minmax(0,1fr)]">
+        {/* Left: PDF document */}
+        <div className="min-h-0 overflow-hidden border-r border-slate-200 dark:border-white/10">
           <PdfDocumentPane
             pdfUrl={pdfUrl}
             pages={report.pages}
@@ -141,10 +138,12 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
             selectedSourceId={selectedSourceId}
             scrollTargetMatchId={pdfScrollTargetMatchId}
             onSelectMatch={focusMatchFromPdf}
+            onViewSource={handleViewSource}
           />
-        </motion.div>
+        </div>
 
-        <motion.div className="glass rounded-[1.75rem] overflow-hidden shadow-lg min-h-[560px] xl:min-h-0 xl:h-full" initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3, duration: 0.45 }}>
+        {/* Right: Match overview */}
+        <div className="min-h-0 overflow-hidden">
           <SourcePane
             report={report}
             activeMatch={activeMatch}
@@ -152,7 +151,7 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
             onSelectSource={focusSource}
             onSelectMatch={focusMatchFromSource}
           />
-        </motion.div>
+        </div>
       </div>
     </motion.div>
   );
