@@ -8,6 +8,7 @@ import UploadZone from "../components/upload/UploadZone";
 import DatasetToggles from "../components/upload/DatasetToggles";
 import ReportViewer from "../components/report/ReportViewer";
 import { normalizeReportPayload } from "../utils/reportNormalizer";
+import { formatFileSize } from "../utils/formatFileSize";
 
 const PROGRESS_STEPS = [
   { icon: FileText, label: "Uploading document..." },
@@ -141,6 +142,8 @@ export default function CheckPage() {
   const [progressStep, setProgressStep] = useState(0);
   const progressRef = useRef<HTMLDivElement>(null);
   const reportRef = useRef<HTMLDivElement>(null);
+  const reportPdfUrlRef = useRef<string | null>(null);
+  reportPdfUrlRef.current = reportPdfUrl;
 
   // ── Bulk mode state ───────────────────────────────────────────
   const [bulkMode, setBulkMode] = useState(false);
@@ -209,11 +212,12 @@ export default function CheckPage() {
 
   useEffect(() => {
     return () => {
-      if (reportPdfUrl) {
-        URL.revokeObjectURL(reportPdfUrl);
+      if (reportPdfUrlRef.current) {
+        URL.revokeObjectURL(reportPdfUrlRef.current);
       }
     };
-  }, [reportPdfUrl]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Helpers for form data building ────────────────────────────
   const buildFilterParams = () => {
@@ -527,7 +531,7 @@ export default function CheckPage() {
                           {file.name}
                         </p>
                         <p className="text-sm text-slate-500">
-                          {(file.size / 1024).toFixed(1)} KB
+                          {formatFileSize(file.size)}
                         </p>
                       </div>
                       <button
@@ -624,7 +628,7 @@ export default function CheckPage() {
                                 {bf.name}
                               </p>
                               <p className="text-xs text-slate-400 dark:text-zinc-500">
-                                {(bf.size / 1024).toFixed(1)} KB
+                                {formatFileSize(bf.size)}
                                 {result?.status === "completed" && result.report && (
                                   <span className={`ml-2 font-semibold ${
                                     result.report.overall_plagiarism_percent >= 70 ? "text-red-500" :

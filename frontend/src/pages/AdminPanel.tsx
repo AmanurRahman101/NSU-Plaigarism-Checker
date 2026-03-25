@@ -18,6 +18,7 @@ import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import UploadZone from "../components/upload/UploadZone";
 import ConfirmModal from "../components/ui/ConfirmModal";
+import { formatFileSize } from "../utils/formatFileSize";
 import type { UploadResponse, UserInfo } from "../types";
 
 interface RefFile {
@@ -352,7 +353,7 @@ export default function AdminPanel() {
                           <div className="flex items-center gap-3">
                             <FileText className="w-5 h-5 text-slate-400" />
                             <span className="text-sm text-slate-700 dark:text-zinc-300">{file.name}</span>
-                            <span className="text-xs text-slate-400">({(file.size / 1024).toFixed(1)} KB)</span>
+                            <span className="text-xs text-slate-400">({formatFileSize(file.size)})</span>
                           </div>
                           <button
                             onClick={() => setFiles(prev => prev.filter((_, i) => i !== index))}
