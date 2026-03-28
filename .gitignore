@@ -1,67 +1,27 @@
-# Python
+# ── Python bytecode & virtual envs (platform-specific, never share) ──
 __pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-env/
+*.pyc
 venv/
-ENV/
-/build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-/lib/
-/lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-
-# Virtual environments
-venv/
-ENV/
 env/
 
-# Database
-chroma_db/
-*.sqlite3
-*.db
+# ── Node dependencies & build output (reinstalled via npm ci) ──
+node_modules/
+frontend/dist/
 
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
+# ── Runtime data (user-specific, contains credentials / sessions) ──
+backend/data/nsu_plagiarism.db
+backend/data/chroma_db/*
+!backend/data/chroma_db/.gitkeep
+backend/data/uploads/*
+!backend/data/uploads/.gitkeep
 
-# OS
+# ── OS junk ──
 .DS_Store
 Thumbs.db
 
-# Test files
+# ── IDE (per-developer settings) ──
+.vscode/
+.idea/
 
-# Logs
+# ── Logs ──
 *.log
-
-# Frontend (Node.js)
-node_modules/
-.npm/
-.yarn/
-dist/
-/build/
-
-# Backend Data
-!backend/data/
-!test_zone/
-
-# SQLite user DB
-backend/data/nsu_plagiarism.db
-
-# Uploaded temp files
-backend/data/uploads/
