@@ -1,27 +1,5 @@
-# ── Python bytecode & virtual envs (platform-specific, never share) ──
 __pycache__/
 *.pyc
 venv/
-env/
-
-# ── Node dependencies & build output (reinstalled via npm ci) ──
 node_modules/
-frontend/dist/
-
-# ── Runtime data (user-specific, contains credentials / sessions) ──
 backend/data/nsu_plagiarism.db
-backend/data/chroma_db/*
-!backend/data/chroma_db/.gitkeep
-backend/data/uploads/*
-!backend/data/uploads/.gitkeep
-
-# ── OS junk ──
-.DS_Store
-Thumbs.db
-
-# ── IDE (per-developer settings) ──
-.vscode/
-.idea/
-
-# ── Logs ──
-*.log
