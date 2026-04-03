@@ -10,6 +10,9 @@ sleep 10
 echo "Pulling the LLM model (this will take a few minutes)..."
 ollama pull llama3
 
+echo "Pulling the embeddings model..."
+ollama pull nomic-embed-text
+
 echo "Starting FastAPI backend..."
 cd backend
 # Hugging Face requires applications to listen on port 7860
