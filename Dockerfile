@@ -34,6 +34,9 @@ RUN cd backend \
 # 5. Expose the required port for Hugging Face Spaces
 EXPOSE 7860
 
-# 6. Make script executable and run it
+# 6. Set generic permissions so Hugging Face user can write to the database and uploads directory
+RUN chmod -R 777 /app
+
+# 7. Make script executable and run it
 RUN chmod +x start.sh
 CMD ["./start.sh"]
