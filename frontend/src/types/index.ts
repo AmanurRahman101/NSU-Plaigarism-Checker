@@ -106,7 +106,7 @@ export interface CheckHistoryItem {
   total_pages: number;
   total_sentences: number;
   total_flagged: number;
-  check_mode: "single" | "bulk";
+  check_mode: "single" | "bulk" | "text";
   bulk_run_id?: string | null;
   checked_pdf_filename?: string | null;
   created_at: string;
