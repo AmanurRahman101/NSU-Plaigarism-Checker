@@ -1,0 +1,4 @@
+# Handled by root .gitignore: node_modules/, frontend/dist/
+# This file only covers frontend-specific extras.
+*.local
+dist-ssr

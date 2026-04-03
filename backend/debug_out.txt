@@ -1,0 +1,7 @@
+--- COSINE SCORES ---
+SHAPES: (2, 2)
+chk[0] vs ref[0] (Best): 0.8196
+chk[1] vs ref[1] (Best): 0.8458
+
+--- SUMMARY ---
+Pairs > 0.6: 2
