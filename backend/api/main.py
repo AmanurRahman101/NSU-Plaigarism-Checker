@@ -5,6 +5,16 @@ import os
 # regardless of which directory the server is started from.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# ── Ensure Data Directories Exist & Have Permissions ──
+_DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+for _subdir in ["", "uploads", "source_papers", "check_reports", "chroma_db"]:
+    _path = os.path.join(_DATA_DIR, _subdir)
+    os.makedirs(_path, exist_ok=True)
+    try:
+        os.chmod(_path, 0o777)
+    except Exception:
+        pass
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
