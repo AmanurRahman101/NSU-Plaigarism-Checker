@@ -569,3 +569,219 @@ def run_plagiarism_check(
         "all_sources": all_sources,
         "pages": page_results,
     }
+
+
+def run_text_plagiarism_check(
+    text: str,
+    chroma_filter: dict | None = None,
+    document_name: str = "Text Input",
+) -> dict:
+    """Run a plagiarism check on raw text (no PDF).
+
+    Treats the entire input as a single logical page so the rest of the
+    pipeline (sentence splitting, vector comparison, source bucketing,
+    AI explanation) works identically to ``run_plagiarism_check``.
+    """
+    content = unicodedata.normalize("NFKC", text.strip())
+    if not content or len(content) < 10:
+        return {
+            "document_name": document_name,
+            "total_pages": 1,
+            "total_sentences": 0,
+            "total_flagged": 0,
+            "overall_plagiarism_percent": 0.0,
+            "source_overview": [],
+            "all_sources": [],
+            "pages": [],
+        }
+
+    sentences = split_into_sentences(content)
+    if not sentences:
+        return {
+            "document_name": document_name,
+            "total_pages": 1,
+            "total_sentences": 0,
+            "total_flagged": 0,
+            "overall_plagiarism_percent": 0.0,
+            "source_overview": [],
+            "all_sources": [],
+            "pages": [],
+        }
+
+    valid_sentences: list[str] = []
+    for sentence in sentences:
+        s_lower = sentence.lower().strip()
+        if s_lower in ["references", "references.", "bibliography", "bibliography."]:
+            break
+        valid_sentences.append(sentence)
+
+    if not valid_sentences:
+        return {
+            "document_name": document_name,
+            "total_pages": 1,
+            "total_sentences": 0,
+            "total_flagged": 0,
+            "overall_plagiarism_percent": 0.0,
+            "source_overview": [],
+            "all_sources": [],
+            "pages": [],
+        }
+
+    page_num = 1
+    raw_matches = _compare_sentences(valid_sentences, page_num, chroma_filter)
+    total_words_all = sum(len(_tokenize_words(s)) for s in valid_sentences)
+    total_matched_words_all = sum(m["matched_words"] for m in raw_matches)
+
+    source_overview_buckets: dict[str, dict[str, Any]] = {}
+    all_source_buckets: dict[str, dict[str, Any]] = {}
+
+    matches_sorted = sorted(
+        raw_matches, key=lambda x: (x["sentence_index"], -x["similarity"])
+    )
+
+    for m in matches_sorted:
+        overview_bucket = source_overview_buckets.setdefault(
+            m["source_id"],
+            _init_source_bucket(m["source_file"], m["source_dataset"]),
+        )
+        overview_bucket["sentence_ids"].add(m["match_id"])
+        overview_bucket["pages"].add(page_num)
+        overview_bucket["similarities"].append(m["similarity"])
+        overview_bucket["matched_words"] += m["matched_words"]
+        overview_bucket["highest_similarity"] = max(
+            overview_bucket["highest_similarity"], m["similarity"]
+        )
+        if not overview_bucket["preview_text"]:
+            overview_bucket["preview_text"] = m["source_text"][:220]
+
+        for candidate in m["alternatives"]:
+            source_bucket = all_source_buckets.setdefault(
+                candidate["source_id"],
+                _init_source_bucket(
+                    candidate["source_file"], candidate["source_dataset"]
+                ),
+            )
+            source_bucket["sentence_ids"].add(m["match_id"])
+            source_bucket["pages"].add(page_num)
+            source_bucket["similarities"].append(candidate["similarity"])
+            source_bucket["matched_words"] += candidate["matched_words"]
+            source_bucket["highest_similarity"] = max(
+                source_bucket["highest_similarity"], candidate["similarity"]
+            )
+            if not source_bucket["preview_text"]:
+                source_bucket["preview_text"] = candidate["source_text"][:220]
+
+    ordered_source_keys: list[str] = []
+    for source_id, _ in _sort_source_buckets(list(source_overview_buckets.items())):
+        ordered_source_keys.append(source_id)
+    for source_id, _ in _sort_source_buckets(list(all_source_buckets.items())):
+        if source_id not in ordered_source_keys:
+            ordered_source_keys.append(source_id)
+
+    source_registry: dict[str, dict[str, Any]] = {}
+    for index, source_id in enumerate(ordered_source_keys, start=1):
+        source_registry[source_id] = {
+            "source_number": index,
+            "source_color": SOURCE_COLOR_PALETTE[(index - 1) % len(SOURCE_COLOR_PALETTE)],
+        }
+
+    def build_summary(source_id: str, bucket: dict[str, Any]) -> dict[str, Any]:
+        denominator = total_words_all or 1
+        contribution = round((bucket["matched_words"] / denominator) * 100, 2)
+        registry = source_registry[source_id]
+        return {
+            "source_id": source_id,
+            "source_number": registry["source_number"],
+            "source_color": registry["source_color"],
+            "source_file": bucket["source_file"],
+            "source_dataset": bucket["source_dataset"],
+            "matched_sentences": len(bucket["sentence_ids"]),
+            "matched_pages": sorted(bucket["pages"]),
+            "contribution_percent": contribution,
+            "average_similarity": round(
+                sum(bucket["similarities"]) / len(bucket["similarities"]), 2
+            ) if bucket["similarities"] else 0.0,
+            "highest_similarity": round(bucket["highest_similarity"], 2),
+            "preview_text": bucket["preview_text"],
+        }
+
+    source_overview = [
+        build_summary(sid, bucket)
+        for sid, bucket in _sort_source_buckets(list(source_overview_buckets.items()))
+    ]
+    all_sources = [
+        build_summary(sid, bucket)
+        for sid, bucket in _sort_source_buckets(list(all_source_buckets.items()))
+    ]
+
+    match_dicts: list[dict] = []
+    for idx, m in enumerate(matches_sorted):
+        ai_explanation = None
+        if idx == 0 and m["similarity"] >= 50:
+            ai_explanation = _ai_explain(m["test_sentence"], m["source_text"])
+
+        registry = source_registry[m["source_id"]]
+        alternatives = []
+        for candidate in m["alternatives"]:
+            candidate_registry = source_registry[candidate["source_id"]]
+            alternatives.append(
+                {
+                    "source_id": candidate["source_id"],
+                    "source_number": candidate_registry["source_number"],
+                    "source_color": candidate_registry["source_color"],
+                    "source_file": candidate["source_file"],
+                    "source_page": candidate["source_page"],
+                    "source_dataset": candidate["source_dataset"],
+                    "similarity": candidate["similarity"],
+                    "source_text": candidate["source_text"][:300],
+                }
+            )
+
+        match_dicts.append(
+            {
+                "match_id": m["match_id"],
+                "sentence_index": m["sentence_index"],
+                "test_sentence": m["test_sentence"],
+                "source_text": m["source_text"][:300],
+                "source_id": m["source_id"],
+                "source_number": registry["source_number"],
+                "source_color": registry["source_color"],
+                "source_dataset": m["source_dataset"],
+                "source_file": os.path.basename(str(m["source_file"])),
+                "source_page": m["source_page"],
+                "similarity": m["similarity"],
+                "label": m["label"],
+                "ai_explanation": ai_explanation,
+                "alternatives": alternatives,
+            }
+        )
+
+    page_results = [
+        {
+            "page": page_num,
+            "total_sentences": len(valid_sentences),
+            "flagged_sentences": len(raw_matches),
+            "high_similarity": len([m for m in raw_matches if m["similarity"] >= 70]),
+            "moderate_similarity": len(
+                [m for m in raw_matches if 50 <= m["similarity"] < 70]
+            ),
+            "matches": match_dicts,
+        }
+    ]
+
+    overall_plagiarism = 0.0
+    if total_words_all > 0:
+        overall_plagiarism = round(
+            (total_matched_words_all / total_words_all) * 100, 2
+        )
+
+    return {
+        "document_name": document_name,
+        "total_pages": 1,
+        "total_sentences": len(valid_sentences),
+        "total_flagged": len(raw_matches),
+        "overall_plagiarism_percent": overall_plagiarism,
+        "source_overview": source_overview,
+        "all_sources": all_sources,
+        "pages": page_results,
+    }
