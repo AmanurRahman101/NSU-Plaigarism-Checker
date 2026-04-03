@@ -4,9 +4,9 @@ FROM ubuntu:24.04
 # Prevent timezone interactive prompts from hanging the build
 ENV DEBIAN_FRONTEND=noninteractive
 
-# 1. Install System Dependencies (Python, Node.js, Git, Curl)
+# 1. Install System Dependencies (Python, Node.js, Git, Curl, Zstd)
 RUN apt-get update && apt-get install -y \
-    python3 python3-pip python3-venv curl git \
+    python3 python3-pip python3-venv curl git zstd \
     && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y nodejs
 
