@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
-import { FileSearch, AlertCircle, CheckCircle2, Sparkles, ArrowRight, FileText, Shield, Layers, X, Trash2 } from "lucide-react";
+import { FileSearch, AlertCircle, CheckCircle2, Sparkles, ArrowRight, FileText, Shield, Layers, X, Trash2, Type } from "lucide-react";
 import api from "../api/client";
 import type { PlagiarismReport, RefFile } from "../types";
 import UploadZone from "../components/upload/UploadZone";
@@ -127,8 +127,11 @@ interface BulkResult {
   error?: string;
 }
 
+type CheckMode = "single" | "bulk" | "text";
+
 const MAX_BULK_FILES = 50;
 const MIN_BULK_FILES = 2;
+const MAX_TEXT_LENGTH = 50000;
 
 export default function CheckPage() {
   const [file, setFile] = useState<File | null>(null);
@@ -142,8 +145,13 @@ export default function CheckPage() {
   const progressRef = useRef<HTMLDivElement>(null);
   const reportRef = useRef<HTMLDivElement>(null);
 
+  // ── Mode state ────────────────────────────────────────────────
+  const [mode, setMode] = useState<CheckMode>("single");
+
+  // ── Text mode state ───────────────────────────────────────────
+  const [textInput, setTextInput] = useState("");
+
   // ── Bulk mode state ───────────────────────────────────────────
-  const [bulkMode, setBulkMode] = useState(false);
   const [bulkFiles, setBulkFiles] = useState<File[]>([]);
   const [bulkResults, setBulkResults] = useState<BulkResult[]>([]);
   const [bulkProcessing, setBulkProcessing] = useState(false);
@@ -274,6 +282,63 @@ export default function CheckPage() {
       }
       const ae = err as AxiosErr;
       const msg = ae.response?.data?.detail || "Check failed. Is Ollama running?";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ── Text mode handler ──────────────────────────────────────────
+  const handleTextCheck = async () => {
+    const trimmed = textInput.trim();
+    if (!trimmed) return;
+    if (trimmed.length > MAX_TEXT_LENGTH) {
+      setError(`Text exceeds the ${MAX_TEXT_LENGTH.toLocaleString()} character limit.`);
+      return;
+    }
+
+    setError("");
+    setLoading(true);
+    setReport(null);
+    if (reportPdfUrl) {
+      URL.revokeObjectURL(reportPdfUrl);
+      setReportPdfUrl(null);
+    }
+
+    const { adminFilesToSend, privateFilesToSend, effectiveAdmin, effectivePrivate } = buildFilterParams();
+
+    if (!effectiveAdmin && !effectivePrivate) {
+      setError("Select at least one file from a dataset to check against.");
+      setLoading(false);
+      return;
+    }
+
+    setTimeout(() => {
+      progressRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 200);
+
+    const form = new FormData();
+    form.append("text", trimmed);
+    form.append("check_admin", String(effectiveAdmin));
+    form.append("check_private", String(effectivePrivate));
+    form.append("admin_files", JSON.stringify(adminFilesToSend));
+    form.append("private_files", JSON.stringify(privateFilesToSend));
+    form.append("check_mode", "text");
+
+    try {
+      const { data } = await api.post<PlagiarismReport>("/check/text", form);
+      setReport(normalizeReportPayload(data));
+      toast.success(`Check complete — ${data.overall_plagiarism_percent}% plagiarism detected.`);
+      setTimeout(() => {
+        reportRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 300);
+    } catch (err: unknown) {
+      interface AxiosErr {
+        response?: { data?: { detail?: string } };
+      }
+      const ae = err as AxiosErr;
+      const msg = ae.response?.data?.detail || "Text check failed. The server may not support this feature yet.";
       setError(msg);
       toast.error(msg);
     } finally {
@@ -435,13 +500,14 @@ export default function CheckPage() {
     }
   };
 
-  const toggleMode = () => {
+  const switchMode = (newMode: CheckMode) => {
     if (loading || bulkProcessing) return;
-    setBulkMode((prev) => !prev);
-    // Reset both modes
+    if (newMode === mode) return;
+    setMode(newMode);
     setFile(null);
     setReport(null);
     setError("");
+    setTextInput("");
     setBulkFiles([]);
     setBulkResults([]);
     setSelectedBulkResult(null);
@@ -451,9 +517,10 @@ export default function CheckPage() {
 
   // Determine if any report is showing (single or bulk)
   const hasReport = report !== null;
+  const hasPdfReport = hasReport && mode !== "text";
 
   return (
-    <div className={`mx-auto px-4 sm:px-6 lg:px-8 py-8 ${hasReport ? 'max-w-[100rem]' : 'max-w-6xl'}`}>
+    <div className={`mx-auto px-4 sm:px-6 lg:px-8 py-8 ${hasPdfReport ? 'max-w-[100rem]' : 'max-w-6xl'}`}>
       <motion.div
         variants={containerVariants}
         initial="hidden"
@@ -467,38 +534,35 @@ export default function CheckPage() {
               Plagiarism Check
             </h1>
             <p className="text-slate-500 dark:text-zinc-400 mt-1">
-              {bulkMode
+              {mode === "bulk"
                 ? `Upload up to ${MAX_BULK_FILES} documents for sequential analysis`
+                : mode === "text"
+                ? "Paste text to analyze against our reference corpus"
                 : "Upload a document to analyze against our reference corpus"}
             </p>
           </div>
 
           {/* Toggle Pills */}
           <div className="flex items-center rounded-xl bg-slate-100 dark:bg-zinc-800 p-1 gap-1">
-            <button
-              onClick={() => !bulkMode || toggleMode()}
-              disabled={loading || bulkProcessing}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
-                !bulkMode
-                  ? "bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm"
-                  : "text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-300"
-              } disabled:opacity-50`}
-            >
-              <FileText className="w-4 h-4" />
-              Single
-            </button>
-            <button
-              onClick={() => bulkMode || toggleMode()}
-              disabled={loading || bulkProcessing}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
-                bulkMode
-                  ? "bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm"
-                  : "text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-300"
-              } disabled:opacity-50`}
-            >
-              <Layers className="w-4 h-4" />
-              Bulk
-            </button>
+            {([
+              { key: "single" as const, label: "Single", icon: FileText },
+              { key: "bulk" as const, label: "Bulk", icon: Layers },
+              { key: "text" as const, label: "Text", icon: Type },
+            ]).map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                onClick={() => switchMode(key)}
+                disabled={loading || bulkProcessing}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
+                  mode === key
+                    ? "bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm"
+                    : "text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-300"
+                } disabled:opacity-50`}
+              >
+                <Icon className="w-4 h-4" />
+                {label}
+              </button>
+            ))}
           </div>
         </motion.div>
 
@@ -506,7 +570,7 @@ export default function CheckPage() {
         <motion.div variants={itemVariants} className="glass rounded-2xl p-6 sm:p-8 pb-28 sm:pb-8">
 
           {/* ── SINGLE MODE ───────────────────────────────────────── */}
-          {!bulkMode && (
+          {mode === "single" && (
             <>
               <UploadZone onFile={setFile} label="Drop your PDF here, or click to browse" showRecentFiles={false} />
 
@@ -547,7 +611,7 @@ export default function CheckPage() {
           )}
 
           {/* ── BULK MODE ─────────────────────────────────────────── */}
-          {bulkMode && (
+          {mode === "bulk" && (
             <>
               <UploadZone
                 onFile={handleBulkFile}
@@ -664,7 +728,58 @@ export default function CheckPage() {
             </>
           )}
 
-          {/* Dataset toggles — same for both modes */}
+          {/* ── TEXT MODE ─────────────────────────────────────────── */}
+          {mode === "text" && (
+            <>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="text-input"
+                    className="text-sm font-medium text-slate-700 dark:text-zinc-300"
+                  >
+                    Paste or type your text below
+                  </label>
+                  <span
+                    className={`text-xs font-medium ${
+                      textInput.length > MAX_TEXT_LENGTH
+                        ? "text-red-500"
+                        : textInput.length > MAX_TEXT_LENGTH * 0.9
+                        ? "text-amber-500"
+                        : "text-slate-400 dark:text-zinc-500"
+                    }`}
+                  >
+                    {textInput.length.toLocaleString()} / {MAX_TEXT_LENGTH.toLocaleString()}
+                  </span>
+                </div>
+
+                <textarea
+                  id="text-input"
+                  value={textInput}
+                  onChange={(e) => setTextInput(e.target.value)}
+                  placeholder="Paste the text you want to check for plagiarism..."
+                  rows={10}
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-zinc-800/50 px-4 py-3 text-sm text-slate-800 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 dark:focus:border-blue-500 resize-y transition-colors"
+                />
+
+                {textInput.length > 0 && (
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-slate-400 dark:text-zinc-500">
+                      ~{Math.ceil(textInput.split(/\s+/).filter(Boolean).length)} words
+                    </p>
+                    <button
+                      onClick={() => setTextInput("")}
+                      className="text-xs text-red-500 hover:text-red-600 flex items-center gap-1 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Clear text
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Dataset toggles — same for all modes */}
           <div className="mt-6 pt-6 border-t border-slate-200 dark:border-white/10">
             <DatasetToggles
               checkAdmin={checkAdmin}
@@ -697,7 +812,7 @@ export default function CheckPage() {
           </AnimatePresence>
 
           {/* ── Action Button ─────────────────────────────────────── */}
-          {!bulkMode ? (
+          {mode === "single" && (
             <motion.button
               onClick={handleCheck}
               disabled={!file || loading}
@@ -722,7 +837,9 @@ export default function CheckPage() {
                 </>
               )}
             </motion.button>
-          ) : (
+          )}
+
+          {mode === "bulk" && (
             <div className="mt-6 hidden sm:flex gap-3">
               <motion.button
                 onClick={handleBulkCheck}
@@ -760,6 +877,33 @@ export default function CheckPage() {
               )}
             </div>
           )}
+
+          {mode === "text" && (
+            <motion.button
+              onClick={handleTextCheck}
+              disabled={textInput.trim().length === 0 || textInput.length > MAX_TEXT_LENGTH || loading}
+              className="mt-6 hidden sm:flex w-full py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-lg shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed items-center justify-center gap-2 transition-all"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+            >
+              {loading ? (
+                <>
+                  <motion.div
+                    className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
+                    animate={{ rotate: 360 }}
+                    transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                  />
+                  Analyzing...
+                </>
+              ) : (
+                <>
+                  <Type className="w-5 h-5" />
+                  Check Text for Plagiarism
+                  <ArrowRight className="w-5 h-5" />
+                </>
+              )}
+            </motion.button>
+          )}
         </motion.div>
 
         {/* Sticky mobile action button */}
@@ -768,7 +912,7 @@ export default function CheckPage() {
           animate={{ y: 0, opacity: 1 }}
           className="sm:hidden fixed bottom-4 left-4 right-4 z-30"
         >
-          {!bulkMode ? (
+          {mode === "single" && (
             <motion.button
               onClick={handleCheck}
               disabled={!file || loading}
@@ -777,7 +921,9 @@ export default function CheckPage() {
             >
               {loading ? "Analyzing..." : "Run Plagiarism Check"}
             </motion.button>
-          ) : (
+          )}
+
+          {mode === "bulk" && (
             <div className="flex gap-2">
               <motion.button
                 onClick={bulkProcessing ? stopBulkCheck : handleBulkCheck}
@@ -793,12 +939,23 @@ export default function CheckPage() {
               </motion.button>
             </div>
           )}
+
+          {mode === "text" && (
+            <motion.button
+              onClick={handleTextCheck}
+              disabled={textInput.trim().length === 0 || textInput.length > MAX_TEXT_LENGTH || loading}
+              className="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 text-white font-semibold shadow-xl shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              whileTap={{ scale: 0.98 }}
+            >
+              {loading ? "Analyzing..." : "Check Text for Plagiarism"}
+            </motion.button>
+          )}
         </motion.div>
 
         {/* ── Progress Card ────────────────────────────────────── */}
         <AnimatePresence>
-          {/* Single mode progress */}
-          {!bulkMode && loading && (
+          {/* Single / Text mode progress */}
+          {mode !== "bulk" && loading && (
             <motion.div
               ref={progressRef}
               key="single-progress"
@@ -818,7 +975,7 @@ export default function CheckPage() {
           )}
 
           {/* Bulk mode progress */}
-          {bulkMode && bulkProcessing && (
+          {mode === "bulk" && bulkProcessing && (
             <motion.div
               ref={progressRef}
               key="bulk-progress"
@@ -863,7 +1020,7 @@ export default function CheckPage() {
 
         {/* ── Bulk Results Summary ──────────────────────────────── */}
         <AnimatePresence>
-          {bulkMode && bulkResults.length > 0 && !bulkProcessing && (
+          {mode === "bulk" && bulkResults.length > 0 && !bulkProcessing && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -971,7 +1128,7 @@ export default function CheckPage() {
               exit={{ opacity: 0, y: -20 }}
               transition={{ duration: 0.5 }}
             >
-              {bulkMode && selectedBulkResult !== null && (
+              {mode === "bulk" && selectedBulkResult !== null && (
                 <p className="text-sm text-slate-500 dark:text-zinc-400 mb-3">
                   Viewing report for: <span className="font-medium text-slate-700 dark:text-zinc-200">{bulkResults[selectedBulkResult]?.fileName}</span>
                 </p>

@@ -12,7 +12,7 @@ from db.database import get_db
 from db.models import User, CheckReport
 from api.deps import get_current_user
 from api.schemas import PlagiarismReport, CheckHistoryItem, CheckHistoryDetail
-from core.comparison import build_chroma_filter, run_plagiarism_check
+from core.comparison import build_chroma_filter, run_plagiarism_check, run_text_plagiarism_check
 from config import CHECK_REPORTS_DIR, UPLOADS_DIR
 
 router = APIRouter()
@@ -120,6 +120,65 @@ async def check_plagiarism(
         if os.path.exists(temp_path):
             os.remove(temp_path)
         raise
+
+    return report
+
+
+MAX_TEXT_LENGTH = 50_000
+
+
+@router.post("/text", response_model=PlagiarismReport)
+async def check_text_plagiarism(
+    text: str = Form(...),
+    check_admin: bool = Form(True),
+    check_private: bool = Form(True),
+    admin_files: str = Form("[]"),
+    private_files: str = Form("[]"),
+    check_mode: str = Form("text"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Run a plagiarism check on raw pasted text (no PDF upload)."""
+    if not text or not text.strip():
+        raise HTTPException(status_code=400, detail="Text input is empty.")
+    if len(text) > MAX_TEXT_LENGTH:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Text exceeds the {MAX_TEXT_LENGTH:,} character limit.",
+        )
+    if not check_admin and not check_private:
+        raise HTTPException(status_code=400, detail="Select at least one dataset.")
+
+    try:
+        admin_file_list: list[str] = json.loads(admin_files) if admin_files else []
+        private_file_list: list[str] = json.loads(private_files) if private_files else []
+    except (json.JSONDecodeError, TypeError):
+        admin_file_list = []
+        private_file_list = []
+
+    chroma_filter = build_chroma_filter(
+        check_admin,
+        check_private,
+        str(current_user.id),
+        admin_file_list=admin_file_list,
+        private_file_list=private_file_list,
+    )
+
+    report = run_text_plagiarism_check(text, chroma_filter, document_name="Text Input")
+
+    db_report = CheckReport(
+        user_id=current_user.id,
+        document_name=report["document_name"],
+        overall_plagiarism_percent=report["overall_plagiarism_percent"],
+        total_pages=report["total_pages"],
+        total_sentences=report["total_sentences"],
+        total_flagged=report["total_flagged"],
+        check_mode="text",
+        report_json=json.dumps(report),
+    )
+    db.add(db_report)
+    db.commit()
+    db.refresh(db_report)
 
     return report
 
