@@ -120,4 +120,9 @@ if os.path.exists(dist_path):
         if request.url.path.startswith("/api/"):
             return {"detail": "API route not found"}
             
-        return FileResponse(os.path.join(dist_path, "index.html"))
+        response = FileResponse(os.path.join(dist_path, "index.html"))
+        # Prevent browsers from caching the old index.html
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        return response
