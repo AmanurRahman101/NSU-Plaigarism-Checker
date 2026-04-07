@@ -3,7 +3,6 @@ import { motion } from "framer-motion";
 import { Document, Page, pdfjs } from "react-pdf";
 import { LoaderCircle } from "lucide-react";
 import type { PageResult, SentenceMatch } from "../../types";
-import MatchTooltip from "./MatchTooltip";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -37,11 +36,6 @@ interface BadgePosition {
   left: number;
 }
 
-interface PageSurfaceMetrics {
-  width: number;
-  height: number;
-}
-
 function normalizeText(text: string): string {
   return text
     .normalize("NFKC")
@@ -54,7 +48,6 @@ function normalizeText(text: string): string {
     .trim();
 }
 
-/** Strip all punctuation and collapse spaces for fuzzy comparison. */
 function toFuzzyKey(text: string): string {
   return text
     .toLowerCase()
@@ -63,13 +56,6 @@ function toFuzzyKey(text: string): string {
     .trim();
 }
 
-/**
- * Find the start index of `needle` inside `haystack` using multiple
- * strategies so that minor text-extraction differences between PyPDFLoader
- * and PDF.js don't prevent highlighting.
- *
- * Returns the character offset into the ORIGINAL (non-fuzzy) haystack, or -1.
- */
 function fuzzyIndexOf(
   haystackLower: string,
   haystackFuzzy: string,
@@ -159,7 +145,6 @@ interface PageHighlightsProps {
   activeMatch: SentenceMatch | null;
   selectedSourceId: string | null;
   onSelectMatch: (match: SentenceMatch) => void;
-  onShowTooltip?: (match: SentenceMatch, position: { x: number; y: number }) => void;
   width: number;
 }
 
@@ -168,13 +153,12 @@ function PageHighlights({
   activeMatch,
   selectedSourceId,
   onSelectMatch,
-  onShowTooltip,
   width,
 }: PageHighlightsProps) {
   const pageShellRef = useRef<HTMLDivElement | null>(null);
   const [highlightRects, setHighlightRects] = useState<HighlightRect[]>([]);
   const [badges, setBadges] = useState<BadgePosition[]>([]);
-  const [surfaceMetrics, setSurfaceMetrics] = useState<PageSurfaceMetrics>({ width, height: width * 1.414 });
+  const [pageWidth, setPageWidth] = useState(width);
 
   const pageRef = useRef(page);
   pageRef.current = page;
@@ -191,10 +175,11 @@ function PageHighlights({
       return;
     }
 
-    setSurfaceMetrics({
-      width: pageSurface.offsetWidth,
-      height: pageSurface.offsetHeight,
-    });
+    setPageWidth(pageSurface.offsetWidth);
+
+    const surfaceW = pageSurface.offsetWidth;
+    const surfaceH = pageSurface.offsetHeight;
+    if (!surfaceW || !surfaceH) return;
 
     const pageRect = pageSurface.getBoundingClientRect();
     const currentPage = pageRef.current;
@@ -268,25 +253,28 @@ function PageHighlights({
         if (sr.width === 0 || sr.height === 0) continue;
         if (!firstSpanRect) firstSpanRect = sr;
 
+        // Store as percentage of page surface so positions stay correct on resize
         rects.push({
           matchId: match.match_id,
           sourceId: match.source_id,
           sourceNumber: match.source_number,
           sourceColor: match.source_color,
-          top: sr.top - pageRect.top,
-          left: sr.left - pageRect.left,
-          width: sr.width,
-          height: sr.height,
+          top: ((sr.top - pageRect.top) / surfaceH) * 100,
+          left: ((sr.left - pageRect.left) / surfaceW) * 100,
+          width: (sr.width / surfaceW) * 100,
+          height: (sr.height / surfaceH) * 100,
         });
       }
 
       if (firstSpanRect) {
+        const badgeTopPx = firstSpanRect.top - pageRect.top;
+        const badgeLeftPx = firstSpanRect.left - pageRect.left - 26;
         nextBadges.push({
           matchId: match.match_id,
           sourceNumber: match.source_number,
           sourceColor: match.source_color,
-          top: firstSpanRect.top - pageRect.top,
-          left: Math.max(firstSpanRect.left - pageRect.left - 26, 6),
+          top: (Math.max(badgeTopPx - 4, 8) / surfaceH) * 100,
+          left: (Math.max(badgeLeftPx, 6) / surfaceW) * 100,
         });
       }
     });
@@ -303,6 +291,17 @@ function PageHighlights({
     });
   }, [computeOverlayRects]);
 
+  // Recompute when the container width changes (responsive resize)
+  useEffect(() => {
+    const shell = pageShellRef.current;
+    if (!shell) return;
+    const observer = new ResizeObserver(() => {
+      requestAnimationFrame(() => computeOverlayRects());
+    });
+    observer.observe(shell);
+    return () => observer.disconnect();
+  }, [computeOverlayRects]);
+
   return (
     <motion.section
       className="overflow-hidden"
@@ -311,7 +310,7 @@ function PageHighlights({
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
     >
       <div className="bg-[#d6d9de] dark:bg-[#111317] px-2 py-3 sm:px-4 sm:py-4">
-        <div ref={pageShellRef} className="relative report-pdf-shell mx-auto" style={{ width: surfaceMetrics.width }}>
+        <div ref={pageShellRef} className="relative report-pdf-shell mx-auto" style={{ width: pageWidth }}>
           <Page
             pageNumber={page.page}
             width={width}
@@ -322,21 +321,32 @@ function PageHighlights({
             loading={<div className="min-h-[480px] flex items-center justify-center text-slate-500 dark:text-zinc-400"><LoaderCircle className="w-5 h-5 animate-spin-slow mr-2" />Rendering page...</div>}
           />
 
-          {/* Highlight overlay layer */}
+          {/* Highlight overlay layer — percentage-based positioning */}
           <div className="pointer-events-none absolute inset-0" style={{ zIndex: 3 }}>
             {highlightRects.map((rect, i) => {
               const isFocused = selectedSourceId ? rect.sourceId === selectedSourceId : true;
               const isActive = activeMatch?.match_id === rect.matchId;
+              const singleFocusMode =
+                !!activeMatch &&
+                !!selectedSourceId &&
+                activeMatch.source_id === selectedSourceId;
+              const shouldFill =
+                !singleFocusMode
+                  ? true
+                  : isActive;
+              const fillAlpha = shouldFill
+                ? (isFocused ? 0.35 : 0.08)
+                : 0;
               return (
                 <div
                   key={`hl-${rect.matchId}-${i}`}
                   className="absolute pointer-events-auto cursor-pointer"
                   style={{
-                    top: rect.top,
-                    left: rect.left,
-                    width: rect.width,
-                    height: rect.height,
-                    backgroundColor: hexToRgba(rect.sourceColor, isFocused ? 0.35 : 0.08),
+                    top: `${rect.top}%`,
+                    left: `${rect.left}%`,
+                    width: `${rect.width}%`,
+                    height: `${rect.height}%`,
+                    backgroundColor: hexToRgba(rect.sourceColor, fillAlpha),
                     boxShadow: `inset 0 -2.5px 0 ${rect.sourceColor}`,
                     borderRadius: "1px",
                     opacity: isFocused ? 1 : 0.22,
@@ -344,36 +354,30 @@ function PageHighlights({
                     outline: isActive ? "2px solid rgba(15, 23, 42, 0.35)" : "none",
                     outlineOffset: isActive ? "1px" : undefined,
                   }}
-                  onClick={(e) => {
+                  onClick={() => {
                     const match = page.matches.find((m) => m.match_id === rect.matchId);
-                    if (match && onShowTooltip) {
-                      const rect = (e.target as HTMLElement).getBoundingClientRect();
-                      onShowTooltip(match, { x: rect.left + rect.width / 2, y: rect.top });
-                    } else if (match) {
-                      onSelectMatch(match);
-                    }
+                    if (match) onSelectMatch(match);
                   }}
                 />
               );
             })}
           </div>
 
-          {/* Source number badges */}
+          {/* Source number badges — percentage-based positioning */}
           <div className="pointer-events-none absolute inset-0" style={{ zIndex: 4 }}>
             {badges.map((badge) => (
               <button
                 key={badge.matchId}
                 type="button"
                 className="pointer-events-auto absolute inline-flex items-center justify-center min-w-6 h-6 px-1 rounded-md text-[11px] font-bold text-white shadow-[0_8px_20px_rgba(15,23,42,0.22)] border border-white/30"
-                style={{ top: Math.max(badge.top - 4, 8), left: Math.max(badge.left - 10, 8), backgroundColor: badge.sourceColor }}
-                onClick={(e) => {
+                style={{
+                  top: `${badge.top}%`,
+                  left: `${badge.left}%`,
+                  backgroundColor: badge.sourceColor,
+                }}
+                onClick={() => {
                   const match = page.matches.find((item) => item.match_id === badge.matchId);
-                  if (match && onShowTooltip) {
-                    const rect = (e.target as HTMLElement).getBoundingClientRect();
-                    onShowTooltip(match, { x: rect.left + rect.width / 2, y: rect.top });
-                  } else if (match) {
-                    onSelectMatch(match);
-                  }
+                  if (match) onSelectMatch(match);
                 }}
               >
                 {badge.sourceNumber}
@@ -393,32 +397,12 @@ export default function PdfDocumentPane({
   selectedSourceId,
   scrollTargetMatchId,
   onSelectMatch,
-  onViewSource,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(720);
   const [numPages, setNumPages] = useState<number>(pages.length);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [docKey, setDocKey] = useState(0);
-
-  const [tooltipMatch, setTooltipMatch] = useState<SentenceMatch | null>(null);
-  const [tooltipPosition, setTooltipPosition] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-
-  const handleShowTooltip = useCallback((match: SentenceMatch, position: { x: number; y: number }) => {
-    setTooltipMatch(match);
-    setTooltipPosition(position);
-  }, []);
-
-  const handleCloseTooltip = useCallback(() => {
-    setTooltipMatch(null);
-  }, []);
-
-  const handleViewFullSource = useCallback(() => {
-    if (tooltipMatch && onViewSource) {
-      onViewSource(tooltipMatch);
-      handleCloseTooltip();
-    }
-  }, [tooltipMatch, onViewSource, handleCloseTooltip]);
 
   useEffect(() => {
     const element = containerRef.current;
@@ -469,7 +453,6 @@ export default function PdfDocumentPane({
     return pages.filter((page) => page.matches.some((match) => match.source_id === selectedSourceId));
   }, [pages, selectedSourceId]);
 
-  // suppress unused-var lint for numPages (used by ResizeObserver side-effect)
   void numPages;
 
   return (
@@ -506,7 +489,6 @@ export default function PdfDocumentPane({
                 activeMatch={activeMatch}
                 selectedSourceId={selectedSourceId}
                 onSelectMatch={onSelectMatch}
-                onShowTooltip={handleShowTooltip}
                 width={containerWidth}
               />
             </div>
@@ -514,15 +496,6 @@ export default function PdfDocumentPane({
         </Document>
         )}
       </div>
-
-      {tooltipMatch && (
-        <MatchTooltip
-          match={tooltipMatch}
-          position={tooltipPosition}
-          onClose={handleCloseTooltip}
-          onViewFullSource={handleViewFullSource}
-        />
-      )}
     </div>
   );
 }

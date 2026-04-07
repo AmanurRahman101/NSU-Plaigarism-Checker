@@ -49,6 +49,8 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
   const focusSource = (sourceId: string | null) => {
     setSelectedSourceId(sourceId);
     setPdfScrollTargetMatchId(null);
+    // Reset single-match focus when user returns to source-level selection.
+    setActiveMatch(null);
     if (!sourceId) return;
 
     const nextMatch = report.pages
@@ -56,27 +58,21 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
       .find((match) => match.source_id === sourceId);
 
     if (nextMatch) {
-      setActiveMatch(nextMatch);
       setPdfScrollTargetMatchId(nextMatch.match_id);
     }
   };
 
   const focusMatchFromPdf = (match: SentenceMatch) => {
-    setActiveMatch(match);
+    setActiveMatch((prev) => (prev?.match_id === match.match_id ? null : match));
     setSelectedSourceId(match.source_id);
     setPdfScrollTargetMatchId(null);
   };
 
   const focusMatchFromSource = (match: SentenceMatch) => {
-    setActiveMatch(match);
+    setActiveMatch((prev) => (prev?.match_id === match.match_id ? null : match));
     setSelectedSourceId(match.source_id);
     setPdfScrollTargetMatchId(match.match_id);
   };
-
-  const handleViewSource = useCallback((match: SentenceMatch) => {
-    setActiveMatch(match);
-    setSelectedSourceId(match.source_id);
-  }, []);
 
   if (!pdfUrl) {
     return <LegacyReportViewer report={report} />;
@@ -138,7 +134,6 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
             selectedSourceId={selectedSourceId}
             scrollTargetMatchId={pdfScrollTargetMatchId}
             onSelectMatch={focusMatchFromPdf}
-            onViewSource={handleViewSource}
           />
         </div>
 

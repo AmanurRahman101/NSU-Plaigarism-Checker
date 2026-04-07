@@ -9,7 +9,7 @@ admin-only / user-only / both.
 import os
 import re
 import unicodedata
-from typing import Any
+from typing import Any, Callable
 
 from langchain_community.document_loaders import PyPDFLoader
 from core.embeddings import get_vector_db, get_llm
@@ -353,14 +353,21 @@ def run_plagiarism_check(
     file_path: str,
     chroma_filter: dict | None = None,
     original_filename: str | None = None,
+    progress_callback: Callable[[int, int, str], None] | None = None,
 ) -> dict:
     """Run a full plagiarism check and return a structured report dict.
 
     The returned dict matches the ``PlagiarismReport`` Pydantic schema.
     """
+    def _emit(step: int, total: int, message: str) -> None:
+        if progress_callback is not None:
+            progress_callback(step, total, message)
+
+    _emit(1, 6, "Uploading and preparing file...")
     loader = PyPDFLoader(file_path)
     pages = loader.load()
     document_name = original_filename or os.path.basename(file_path)
+    _emit(2, 6, "Extracting text from PDF and comparing sentences...")
 
     collected_pages: list[dict[str, Any]] = []
     source_overview_buckets: dict[str, dict[str, Any]] = {}
@@ -370,6 +377,7 @@ def run_plagiarism_check(
     bibliography_found = False
 
     for i, page in enumerate(pages):
+        _emit(2, 6, f"Extracting text from PDF and comparing sentences... ({i + 1}/{len(pages)})")
         if bibliography_found:
             break
 
@@ -453,6 +461,7 @@ def run_plagiarism_check(
                 if not source_bucket["preview_text"]:
                     source_bucket["preview_text"] = candidate["source_text"][:220]
 
+    _emit(3, 6, "Aggregating matched sources and building statistics...")
     total_sentences_all = sum(p["total_sentences"] for p in collected_pages)
     total_flagged_all = sum(p["flagged_sentences"] for p in collected_pages)
 
@@ -499,6 +508,7 @@ def run_plagiarism_check(
         for source_id, bucket in _sort_source_buckets(list(all_source_buckets.items()))
     ]
 
+    _emit(4, 6, "Generating AI explanations...")
     page_results: list[dict] = []
     for page_data in collected_pages:
         match_dicts: list[dict] = []
@@ -575,6 +585,7 @@ def run_text_plagiarism_check(
     text: str,
     chroma_filter: dict | None = None,
     document_name: str = "Text Input",
+    progress_callback: Callable[[int, int, str], None] | None = None,
 ) -> dict:
     """Run a plagiarism check on raw text (no PDF).
 
@@ -582,6 +593,11 @@ def run_text_plagiarism_check(
     pipeline (sentence splitting, vector comparison, source bucketing,
     AI explanation) works identically to ``run_plagiarism_check``.
     """
+    def _emit(step: int, total: int, message: str) -> None:
+        if progress_callback is not None:
+            progress_callback(step, total, message)
+
+    _emit(1, 6, "Preparing text input...")
     content = unicodedata.normalize("NFKC", text.strip())
     if not content or len(content) < 10:
         return {
@@ -595,6 +611,7 @@ def run_text_plagiarism_check(
             "pages": [],
         }
 
+    _emit(2, 6, "Splitting text and comparing sentences...")
     sentences = split_into_sentences(content)
     if not sentences:
         return {
@@ -671,6 +688,7 @@ def run_text_plagiarism_check(
             if not source_bucket["preview_text"]:
                 source_bucket["preview_text"] = candidate["source_text"][:220]
 
+    _emit(3, 6, "Aggregating matched sources and building statistics...")
     ordered_source_keys: list[str] = []
     for source_id, _ in _sort_source_buckets(list(source_overview_buckets.items())):
         ordered_source_keys.append(source_id)
@@ -714,6 +732,7 @@ def run_text_plagiarism_check(
         for sid, bucket in _sort_source_buckets(list(all_source_buckets.items()))
     ]
 
+    _emit(4, 6, "Generating AI explanations...")
     match_dicts: list[dict] = []
     for idx, m in enumerate(matches_sorted):
         ai_explanation = None

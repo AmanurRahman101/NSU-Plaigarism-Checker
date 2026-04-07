@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, List, Layers } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import type { PlagiarismReport, SentenceMatch } from "../../types";
 import SourceCard from "./SourceCard";
 import MatchBreakdown from "./MatchBreakdown";
@@ -12,7 +12,7 @@ interface Props {
   onSelectMatch: (match: SentenceMatch) => void;
 }
 
-type ViewMode = "overview" | "all-sources" | "breakdown";
+type ViewMode = "overview" | "breakdown";
 
 function normalizeSnippet(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -28,9 +28,7 @@ export default function SourcePane({
   const listRef = useRef<HTMLDivElement>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("overview");
 
-  const activeSources = useMemo(() => {
-    return viewMode === "all-sources" ? report.all_sources : report.source_overview;
-  }, [viewMode, report]);
+  const activeSources = report.source_overview;
 
   const snippetsBySource = useMemo(() => {
     const map = new Map<string, SentenceMatch[]>();
@@ -54,17 +52,31 @@ export default function SourcePane({
     return map;
   }, [report.pages]);
 
+  // Auto-switch to breakdown when a match is selected from the PDF
+  useEffect(() => {
+    if (!activeMatch || !selectedSourceId) return;
+    if (viewMode !== "breakdown") {
+      setViewMode("breakdown");
+    }
+  }, [activeMatch, selectedSourceId]);
+
+  // Scroll the source card into view when selected (overview modes)
   useEffect(() => {
     if (!selectedSourceId || !listRef.current || viewMode === "breakdown") return;
     const card = listRef.current.querySelector(`[data-source-id="${selectedSourceId}"]`);
     card?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [selectedSourceId, viewMode]);
 
+  // Scroll the matching snippet into view inside breakdown
   useEffect(() => {
     if (!activeMatch || !listRef.current) return;
-    const snippet = listRef.current.querySelector(`[data-match-id="${activeMatch.match_id}"]`);
-    snippet?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [activeMatch]);
+    // Small delay so the breakdown DOM has rendered after a view switch
+    const timer = setTimeout(() => {
+      const snippet = listRef.current?.querySelector(`[data-match-id="${activeMatch.match_id}"]`);
+      snippet?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [activeMatch, viewMode]);
 
   const handleBackToOverview = () => {
     setViewMode("overview");
@@ -105,37 +117,9 @@ export default function SourcePane({
             </span>
           </div>
         ) : (
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-100">
-              Match Overview
-            </h2>
-            <div className="flex items-center rounded-lg border border-slate-200 dark:border-white/10 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setViewMode("overview")}
-                title="Top matches"
-                className={`p-1.5 transition-colors ${
-                  viewMode === "overview"
-                    ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
-                    : "text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300"
-                }`}
-              >
-                <List className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("all-sources")}
-                title="All sources"
-                className={`p-1.5 transition-colors ${
-                  viewMode === "all-sources"
-                    ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
-                    : "text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300"
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-zinc-100">
+            Match Overview
+          </h2>
         )}
       </div>
 

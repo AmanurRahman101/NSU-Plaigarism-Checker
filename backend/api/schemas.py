@@ -175,3 +175,27 @@ class CheckHistoryDetail(BaseModel):
 class UploadResponse(BaseModel):
     message: str
     chunks_added: int
+
+
+class BackgroundJobItem(BaseModel):
+    job_id: str
+    job_type: str
+    status: str
+    progress_current: int
+    progress_total: int
+    message: Optional[str] = None
+    error_text: Optional[str] = None
+    result_json: Optional[str] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+
+    @field_validator("created_at", "updated_at", "finished_at", mode="before")
+    @classmethod
+    def _ensure_dt_utc(cls, v: datetime | None) -> datetime | None:
+        if isinstance(v, datetime) and v.tzinfo is None:
+            return v.replace(tzinfo=timezone.utc)
+        return v
+
+    class Config:
+        from_attributes = True

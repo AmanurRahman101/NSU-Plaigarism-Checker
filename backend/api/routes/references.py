@@ -1,13 +1,18 @@
+import json
 import os
 import shutil
+import threading
 import uuid
 from collections import defaultdict
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel
-from db.models import User
+from sqlalchemy.orm import Session
+from db.database import get_db, SessionLocal
+from db.models import User, BackgroundJob
 from api.deps import get_current_user
-from api.schemas import UploadResponse
+from api.schemas import UploadResponse, BackgroundJobItem
 from core.ingestion import ingest_pdf
 from core.embeddings import get_vector_db
 from config import UPLOADS_DIR
@@ -16,6 +21,103 @@ router = APIRouter()
 
 MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
 ALLOWED_TYPES = {".pdf"}
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _set_job_progress(
+    db: Session,
+    job: BackgroundJob,
+    *,
+    status: str | None = None,
+    current: int | None = None,
+    total: int | None = None,
+    message: str | None = None,
+    error: str | None = None,
+    result: dict | None = None,
+    finished: bool = False,
+) -> None:
+    if status is not None:
+        job.status = status
+    if current is not None:
+        job.progress_current = current
+    if total is not None:
+        job.progress_total = max(1, total)
+    if message is not None:
+        job.message = message
+    if error is not None:
+        job.error_text = error
+    if result is not None:
+        job.result_json = json.dumps(result)
+    if finished:
+        job.finished_at = _utcnow()
+    db.add(job)
+    db.commit()
+
+
+def _run_reference_upload_job(*, job_id: str, owner: str, temp_files: list[tuple[str, str]]) -> None:
+    db = SessionLocal()
+    try:
+        job = db.query(BackgroundJob).filter(BackgroundJob.job_id == job_id).first()
+        if not job:
+            return
+        total = len(temp_files)
+        _set_job_progress(db, job, status="running", current=0, total=total, message="Uploading references...")
+        results: list[dict] = []
+
+        for idx, (temp_path, filename) in enumerate(temp_files):
+            db.refresh(job)
+            if job.status == "cancelled":
+                _set_job_progress(
+                    db,
+                    job,
+                    status="cancelled",
+                    current=idx,
+                    total=total,
+                    message="Cancelled by user",
+                    result={"items": results},
+                    finished=True,
+                )
+                for rem, _ in temp_files[idx:]:
+                    if os.path.exists(rem):
+                        os.remove(rem)
+                return
+
+            try:
+                _set_job_progress(
+                    db,
+                    job,
+                    status="running",
+                    current=idx,
+                    total=total,
+                    message=f"Ingesting {filename} ({idx + 1}/{total})...",
+                )
+                chunks = ingest_pdf(temp_path, owner=owner, original_filename=filename)
+                results.append({"filename": filename, "status": "completed", "chunks_added": chunks})
+            except Exception as exc:
+                results.append({"filename": filename, "status": "failed", "error": str(exc)})
+            finally:
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
+
+        _set_job_progress(
+            db,
+            job,
+            status="completed",
+            current=total,
+            total=total,
+            message="Upload completed",
+            result={"items": results},
+            finished=True,
+        )
+    except Exception as exc:
+        job = db.query(BackgroundJob).filter(BackgroundJob.job_id == job_id).first()
+        if job:
+            _set_job_progress(db, job, status="failed", error=str(exc), message="Failed", finished=True)
+    finally:
+        db.close()
 
 
 def _validate_pdf(file: UploadFile):
@@ -69,6 +171,114 @@ async def upload_reference(
         message=f"Ingested {file.filename} ({chunks} chunks) as {owner}",
         chunks_added=chunks,
     )
+
+
+@router.post("/upload-job", response_model=BackgroundJobItem)
+async def upload_reference_job(
+    files: list[UploadFile] = File(...),
+    is_admin: bool = Form(False),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if len(files) == 0:
+        raise HTTPException(status_code=400, detail="No files uploaded.")
+    if is_admin and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Only admins can upload to the global dataset")
+
+    owner = "admin" if is_admin else f"user_{current_user.id}"
+    temp_files: list[tuple[str, str]] = []
+    for file in files:
+        _validate_pdf(file)
+        temp_files.append((_save_temp(file), file.filename or "upload.pdf"))
+
+    job = BackgroundJob(
+        job_id=uuid.uuid4().hex,
+        user_id=current_user.id,
+        job_type="reference_upload",
+        status="queued",
+        progress_current=0,
+        progress_total=max(1, len(temp_files)),
+        message="Queued",
+        payload_json=json.dumps({
+            "owner": owner,
+            "filenames": [name for _, name in temp_files],
+        }),
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    threading.Thread(
+        target=_run_reference_upload_job,
+        kwargs={"job_id": job.job_id, "owner": owner, "temp_files": temp_files},
+        daemon=True,
+    ).start()
+    return job
+
+
+@router.get("/jobs/active", response_model=list[BackgroundJobItem])
+async def list_active_reference_jobs(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return (
+        db.query(BackgroundJob)
+        .filter(
+            BackgroundJob.user_id == current_user.id,
+            BackgroundJob.job_type == "reference_upload",
+            BackgroundJob.status.in_(["queued", "running"]),
+        )
+        .order_by(BackgroundJob.created_at.desc())
+        .all()
+    )
+
+
+@router.get("/jobs/{job_id}", response_model=BackgroundJobItem)
+async def get_reference_job(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    job = (
+        db.query(BackgroundJob)
+        .filter(
+            BackgroundJob.job_id == job_id,
+            BackgroundJob.user_id == current_user.id,
+            BackgroundJob.job_type == "reference_upload",
+        )
+        .first()
+    )
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
+@router.post("/jobs/{job_id}/cancel", response_model=BackgroundJobItem)
+async def cancel_reference_job(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    job = (
+        db.query(BackgroundJob)
+        .filter(
+            BackgroundJob.job_id == job_id,
+            BackgroundJob.user_id == current_user.id,
+            BackgroundJob.job_type == "reference_upload",
+        )
+        .first()
+    )
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status in ["completed", "failed", "cancelled"]:
+        return job
+    job.status = "cancelled"
+    job.message = "Cancelled by user"
+    job.finished_at = _utcnow()
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return job
 
 
 @router.get("/mine")
