@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { FileSearch, AlertCircle, CheckCircle2, Sparkles, ArrowRight, FileText, Shield, Layers, X, Trash2, Type } from "lucide-react";
 import api from "../api/client";
-import type { PlagiarismReport, RefFile } from "../types";
+import type { BackgroundJob, CheckHistoryDetail, PlagiarismReport, RefFile } from "../types";
 import UploadZone from "../components/upload/UploadZone";
 import DatasetToggles from "../components/upload/DatasetToggles";
 import ReportViewer from "../components/report/ReportViewer";
@@ -123,7 +123,8 @@ interface BulkResult {
   fileName: string;
   status: "pending" | "processing" | "completed" | "failed" | "cancelled";
   report?: PlagiarismReport;
-  pdfUrl?: string;
+  reportId?: number;
+  overallPlagiarismPercent?: number;
   error?: string;
 }
 
@@ -157,6 +158,7 @@ export default function CheckPage() {
   const [bulkProcessing, setBulkProcessing] = useState(false);
   const [bulkCurrentIndex, setBulkCurrentIndex] = useState(-1);
   const [selectedBulkResult, setSelectedBulkResult] = useState<number | null>(null);
+  const [activeCheckJob, setActiveCheckJob] = useState<BackgroundJob | null>(null);
   const bulkAbortRef = useRef(false);
   const bulkRequestControllerRef = useRef<AbortController | null>(null);
 
@@ -200,9 +202,133 @@ export default function CheckPage() {
     fetchPrivateFiles();
   }, [fetchAdminFiles, fetchPrivateFiles]);
 
-  // Cycle through progress steps while loading (single or bulk)
+  const loadReportFromHistory = useCallback(async (reportId: number) => {
+    const { data } = await api.get<CheckHistoryDetail>(`/check/history/${reportId}`);
+    const normalized = normalizeReportPayload(JSON.parse(data.report_json));
+    setReport(normalized);
+    if (data.checked_pdf_filename) {
+      try {
+        const pdfResponse = await api.get(`/check/history/${reportId}/pdf`, { responseType: "blob" });
+        setReportPdfUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return URL.createObjectURL(pdfResponse.data);
+        });
+      } catch {
+        setReportPdfUrl(null);
+      }
+    } else {
+      setReportPdfUrl(null);
+    }
+    return normalized;
+  }, []);
+
+  const loadReportRef = useRef(loadReportFromHistory);
+  loadReportRef.current = loadReportFromHistory;
+
+  const startJobPolling = useCallback((jobId: string, checkMode: CheckMode) => {
+    const poll = async () => {
+      try {
+        const { data } = await api.get<BackgroundJob>(`/check/jobs/${jobId}`);
+        setActiveCheckJob(data);
+        const isRunning = data.status === "queued" || data.status === "running";
+        setLoading(checkMode !== "bulk" && isRunning);
+        setBulkProcessing(checkMode === "bulk" && isRunning);
+        if (data.progress_total === PROGRESS_STEPS.length) {
+          setProgressStep(Math.max(0, Math.min(PROGRESS_STEPS.length - 1, data.progress_current - 1)));
+        }
+        if (checkMode === "bulk") {
+          setBulkCurrentIndex(isRunning ? data.progress_current : -1);
+        }
+
+        if (isRunning) {
+          setTimeout(poll, 1500);
+          return;
+        }
+
+        if (data.status === "completed" && data.result_json) {
+          const parsed = JSON.parse(data.result_json) as {
+            report?: PlagiarismReport;
+            report_id?: number;
+            items?: Array<{ fileName: string; status: "completed" | "failed"; report_id?: number; overall_plagiarism_percent?: number; error?: string }>;
+          };
+          if (checkMode === "bulk") {
+            const items = (parsed.items ?? []).map((item) => ({
+              fileName: item.fileName,
+              status: item.status,
+              reportId: item.report_id,
+              overallPlagiarismPercent: item.overall_plagiarism_percent,
+              error: item.error,
+            })) as BulkResult[];
+            setBulkResults(items);
+            const firstCompleted = items.findIndex((item) => item.status === "completed" && item.reportId);
+            if (firstCompleted >= 0 && items[firstCompleted].reportId) {
+              await loadReportRef.current(items[firstCompleted].reportId as number);
+              setSelectedBulkResult(firstCompleted);
+            }
+            toast.success("Bulk check completed.");
+          } else if (parsed.report) {
+            setReport(normalizeReportPayload(parsed.report));
+            if (parsed.report_id) {
+              await loadReportRef.current(parsed.report_id);
+            }
+            toast.success(`Check complete — ${Math.round(parsed.report.overall_plagiarism_percent)}% plagiarism detected.`);
+          }
+          setTimeout(() => {
+            reportRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 300);
+        } else if (data.status === "failed") {
+          const msg = data.error_text || "Background check failed.";
+          setError(msg);
+          toast.error(msg);
+        } else if (data.status === "cancelled") {
+          toast("Check cancelled.");
+        }
+      } catch {
+        setError("Failed to read job status.");
+      }
+    };
+    poll();
+  }, []);
+
+  const startJobPollingRef = useRef(startJobPolling);
+  startJobPollingRef.current = startJobPolling;
+
+  // Restore active job on mount — runs exactly once
+  useEffect(() => {
+    const restoreActiveJob = async () => {
+      try {
+        const { data } = await api.get<BackgroundJob[]>("/check/jobs/active");
+        if (!data.length) return;
+        const newest = data[0];
+        setActiveCheckJob(newest);
+        if (newest.progress_total === PROGRESS_STEPS.length) {
+          setProgressStep(Math.max(0, Math.min(PROGRESS_STEPS.length - 1, newest.progress_current - 1)));
+        }
+        const inferredMode: CheckMode =
+          newest.job_type === "check_bulk"
+            ? "bulk"
+            : newest.job_type === "check_text"
+              ? "text"
+              : "single";
+        setMode(inferredMode);
+        setLoading(newest.job_type !== "check_bulk");
+        setBulkProcessing(newest.job_type === "check_bulk");
+        startJobPollingRef.current(newest.job_id, inferredMode);
+      } catch {
+        // ignore
+      }
+    };
+    restoreActiveJob();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Sync progress step from server-backed job; fall back to local timer only when no job exists
   const isProcessing = loading || bulkProcessing;
   useEffect(() => {
+    if (activeCheckJob && activeCheckJob.progress_total === PROGRESS_STEPS.length && (activeCheckJob.status === "queued" || activeCheckJob.status === "running")) {
+      setProgressStep(Math.max(0, Math.min(PROGRESS_STEPS.length - 1, activeCheckJob.progress_current - 1)));
+      return;
+    }
     if (!isProcessing) {
       setProgressStep(0);
       return;
@@ -213,7 +339,7 @@ export default function CheckPage() {
       );
     }, 4000);
     return () => clearInterval(interval);
-  }, [isProcessing, bulkCurrentIndex]);
+  }, [isProcessing, bulkCurrentIndex, activeCheckJob]);
 
   useEffect(() => {
     return () => {
@@ -269,22 +395,18 @@ export default function CheckPage() {
     form.append("check_mode", "single");
 
     try {
-      const { data } = await api.post<PlagiarismReport>("/check/", form);
-      setReport(normalizeReportPayload(data));
-      setReportPdfUrl(URL.createObjectURL(file));
-      toast.success(`Check complete — ${data.overall_plagiarism_percent}% plagiarism detected.`);
-      setTimeout(() => {
-        reportRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 300);
+      const { data } = await api.post<BackgroundJob>("/check/jobs/pdf", form);
+      setActiveCheckJob(data);
+      startJobPolling(data.job_id, "single");
+      toast("PDF check is running in background.");
     } catch (err: unknown) {
       interface AxiosErr {
         response?: { data?: { detail?: string } };
       }
       const ae = err as AxiosErr;
-      const msg = ae.response?.data?.detail || "Check failed. Is Ollama running?";
+      const msg = ae.response?.data?.detail || "Check failed to start. Is Ollama running?";
       setError(msg);
       toast.error(msg);
-    } finally {
       setLoading(false);
     }
   };
@@ -327,21 +449,18 @@ export default function CheckPage() {
     form.append("check_mode", "text");
 
     try {
-      const { data } = await api.post<PlagiarismReport>("/check/text", form);
-      setReport(normalizeReportPayload(data));
-      toast.success(`Check complete — ${data.overall_plagiarism_percent}% plagiarism detected.`);
-      setTimeout(() => {
-        reportRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 300);
+      const { data } = await api.post<BackgroundJob>("/check/jobs/text", form);
+      setActiveCheckJob(data);
+      startJobPolling(data.job_id, "text");
+      toast("Text check is running in background.");
     } catch (err: unknown) {
       interface AxiosErr {
         response?: { data?: { detail?: string } };
       }
       const ae = err as AxiosErr;
-      const msg = ae.response?.data?.detail || "Text check failed. The server may not support this feature yet.";
+      const msg = ae.response?.data?.detail || "Text check failed to start.";
       setError(msg);
       toast.error(msg);
-    } finally {
       setLoading(false);
     }
   };
@@ -370,14 +489,6 @@ export default function CheckPage() {
     setSelectedBulkResult(null);
   };
 
-  const isAbortError = (err: unknown) => {
-    if (!(err instanceof Error)) {
-      return false;
-    }
-
-    return err.name === "AbortError" || "code" in err && err.code === "ERR_CANCELED";
-  };
-
   const handleBulkCheck = async () => {
     if (bulkFiles.length < MIN_BULK_FILES) {
       setError(`Select at least ${MIN_BULK_FILES} PDFs for bulk check.`);
@@ -394,9 +505,6 @@ export default function CheckPage() {
     setSelectedBulkResult(null);
     setReport(null);
     bulkAbortRef.current = false;
-    const bulkRunId = crypto.randomUUID();
-    let completedCount = 0;
-
     const initial: BulkResult[] = bulkFiles.map((f) => ({
       fileName: f.name,
       status: "pending",
@@ -407,92 +515,49 @@ export default function CheckPage() {
       progressRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     }, 200);
 
-    for (let i = 0; i < bulkFiles.length; i++) {
-      if (bulkAbortRef.current) break;
-      setBulkCurrentIndex(i);
-      setProgressStep(0);
+    const form = new FormData();
+    bulkFiles.forEach((bf) => form.append("files", bf));
+    form.append("check_admin", String(effectiveAdmin));
+    form.append("check_private", String(effectivePrivate));
+    form.append("admin_files", JSON.stringify(adminFilesToSend));
+    form.append("private_files", JSON.stringify(privateFilesToSend));
 
-      setBulkResults((prev) =>
-        prev.map((r, idx) => (idx === i ? { ...r, status: "processing" } : r))
-      );
-
-      const form = new FormData();
-      form.append("file", bulkFiles[i]);
-      form.append("check_admin", String(effectiveAdmin));
-      form.append("check_private", String(effectivePrivate));
-      form.append("admin_files", JSON.stringify(adminFilesToSend));
-      form.append("private_files", JSON.stringify(privateFilesToSend));
-      form.append("check_mode", "bulk");
-      form.append("bulk_run_id", bulkRunId);
-      const controller = new AbortController();
-      bulkRequestControllerRef.current = controller;
-
-      try {
-        const { data } = await api.post<PlagiarismReport>("/check/", form, {
-          signal: controller.signal,
-        });
-        const normalized = normalizeReportPayload(data);
-        const pdfUrl = URL.createObjectURL(bulkFiles[i]);
-        setBulkResults((prev) =>
-          prev.map((r, idx) =>
-            idx === i ? { ...r, status: "completed", report: normalized, pdfUrl } : r
-          )
-        );
-        completedCount += 1;
-          if (selectedBulkResult === null) {
-            setSelectedBulkResult(i);
-            setReport(normalized);
-            setReportPdfUrl(pdfUrl);
-          }
-      } catch (err: unknown) {
-        if (isAbortError(err)) {
-          setBulkResults((prev) =>
-            prev.map((r, idx) =>
-              idx === i ? { ...r, status: "cancelled", error: "Stopped by user" } : r
-            )
-          );
-          break;
-        }
-
-        interface AxiosErr {
-          response?: { data?: { detail?: string } };
-        }
-        const ae = err as AxiosErr;
-        const msg = ae.response?.data?.detail || "Check failed";
-        setBulkResults((prev) =>
-          prev.map((r, idx) =>
-            idx === i ? { ...r, status: "failed", error: msg } : r
-          )
-        );
-      } finally {
-        bulkRequestControllerRef.current = null;
+    try {
+      const { data } = await api.post<BackgroundJob>("/check/jobs/bulk", form);
+      setActiveCheckJob(data);
+      startJobPolling(data.job_id, "bulk");
+      toast("Bulk check is running in background.");
+    } catch (err: unknown) {
+      interface AxiosErr {
+        response?: { data?: { detail?: string } };
       }
+      const ae = err as AxiosErr;
+      const msg = ae.response?.data?.detail || "Bulk check failed to start";
+      setError(msg);
+      toast.error(msg);
+      setBulkProcessing(false);
     }
-
-    setBulkProcessing(false);
-    setBulkCurrentIndex(-1);
-    setProgressStep(0);
-
-    if (bulkAbortRef.current) {
-      toast("Bulk check stopped.");
-    } else {
-      toast.success(`Bulk check finished — ${completedCount} file(s) processed.`);
-    }
-    setTimeout(() => {
-      reportRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 300);
   };
 
   const stopBulkCheck = () => {
+    if (!activeCheckJob) return;
+    api.post(`/check/jobs/${activeCheckJob.job_id}/cancel`).catch(() => {});
     bulkAbortRef.current = true;
     bulkRequestControllerRef.current?.abort();
   };
 
-  const viewBulkReport = (index: number) => {
+  const viewBulkReport = async (index: number) => {
     const r = bulkResults[index];
     if (r?.report) {
       setReport(r.report);
-      setReportPdfUrl(r.pdfUrl ?? null);
+      setSelectedBulkResult(index);
+      setTimeout(() => {
+        reportRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 200);
+      return;
+    }
+    if (r?.reportId) {
+      await loadReportFromHistory(r.reportId);
       setSelectedBulkResult(index);
       setTimeout(() => {
         reportRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -542,25 +607,26 @@ export default function CheckPage() {
             </p>
           </div>
 
-          {/* Toggle Pills */}
+          {/* Toggle Pills — aligned with History tabs */}
           <div className="flex items-center rounded-xl bg-slate-100 dark:bg-zinc-800 p-1 gap-1">
             {([
-              { key: "single" as const, label: "Single", icon: FileText },
-              { key: "bulk" as const, label: "Bulk", icon: Layers },
-              { key: "text" as const, label: "Text", icon: Type },
+              { key: "single" as const, label: "Single Checks", icon: FileText },
+              { key: "bulk" as const, label: "Bulk Checks", icon: Layers },
+              { key: "text" as const, label: "Text Checks", icon: Type },
             ]).map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
+                type="button"
                 onClick={() => switchMode(key)}
                 disabled={loading || bulkProcessing}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
+                className={`flex-1 px-4 py-2 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-1.5 ${
                   mode === key
                     ? "bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm"
                     : "text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-300"
                 } disabled:opacity-50`}
               >
-                <Icon className="w-4 h-4" />
-                {label}
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="whitespace-nowrap">{label}</span>
               </button>
             ))}
           </div>
@@ -689,13 +755,13 @@ export default function CheckPage() {
                               </p>
                               <p className="text-xs text-slate-400 dark:text-zinc-500">
                                 {(bf.size / 1024).toFixed(1)} KB
-                                {result?.status === "completed" && result.report && (
+                                {result?.status === "completed" && typeof result.overallPlagiarismPercent === "number" && (
                                   <span className={`ml-2 font-semibold ${
-                                    result.report.overall_plagiarism_percent >= 70 ? "text-red-500" :
-                                    result.report.overall_plagiarism_percent >= 40 ? "text-amber-500" :
+                                    result.overallPlagiarismPercent >= 70 ? "text-red-500" :
+                                    result.overallPlagiarismPercent >= 40 ? "text-amber-500" :
                                     "text-emerald-500"
                                   }`}>
-                                    {result.report.overall_plagiarism_percent}% plagiarism
+                                    {result.overallPlagiarismPercent}% plagiarism
                                   </span>
                                 )}
                                 {result?.status === "failed" && (
@@ -1047,9 +1113,11 @@ export default function CheckPage() {
                 <div className="text-center p-3 rounded-xl bg-blue-50 dark:bg-blue-900/10">
                   <p className="text-2xl font-bold text-blue-600">
                     {(() => {
-                      const completed = bulkResults.filter((r) => r.status === "completed" && r.report);
+                      const completed = bulkResults.filter(
+                        (r) => r.status === "completed" && typeof r.overallPlagiarismPercent === "number",
+                      );
                       if (completed.length === 0) return "—";
-                      const avg = completed.reduce((sum, r) => sum + (r.report?.overall_plagiarism_percent ?? 0), 0) / completed.length;
+                      const avg = completed.reduce((sum, r) => sum + (r.overallPlagiarismPercent ?? 0), 0) / completed.length;
                       return `${Math.round(avg)}%`;
                     })()}
                   </p>
@@ -1085,8 +1153,8 @@ export default function CheckPage() {
                             {result.fileName}
                           </p>
                           <p className="text-xs text-slate-500 dark:text-zinc-400">
-                            {result.status === "completed" && result.report
-                              ? `${result.report.overall_plagiarism_percent}% plagiarism detected`
+                            {result.status === "completed" && typeof result.overallPlagiarismPercent === "number"
+                              ? `${result.overallPlagiarismPercent}% plagiarism detected`
                               : result.status === "failed"
                               ? result.error ?? "Check failed"
                               : "Not available"}

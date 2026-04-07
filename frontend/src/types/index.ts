@@ -131,6 +131,20 @@ export interface UploadResponse {
   chunks_added: number;
 }
 
+export interface BackgroundJob {
+  job_id: string;
+  job_type: "check_pdf" | "check_text" | "check_bulk" | "reference_upload";
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  progress_current: number;
+  progress_total: number;
+  message?: string | null;
+  error_text?: string | null;
+  result_json?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+  finished_at?: string | null;
+}
+
 // ── User Management ─────────────────────────────────────────────
 
 export interface UserInfo {

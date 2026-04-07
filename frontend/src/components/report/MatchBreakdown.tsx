@@ -116,9 +116,7 @@ export default function MatchBreakdown({
           </div>
         ) : (
           sortedSnippets.map((snippet, index) => {
-            const isActive =
-              snippet.match_id === activeMatchId ||
-              (!activeMatchId && index === currentDisplayIndex);
+            const isActive = snippet.match_id === activeMatchId;
 
             return (
               <button
@@ -129,15 +127,15 @@ export default function MatchBreakdown({
                   setCurrentMatchIndex(index);
                   onSelectMatch(snippet);
                 }}
-                className={`w-full text-left border-b border-slate-100 dark:border-white/5 transition-colors duration-150 ${
+                className={`w-full text-left border-b border-slate-100 dark:border-white/5 transition-all duration-200 ${
                   isActive
-                    ? "bg-blue-50/50 dark:bg-blue-900/10"
+                    ? "bg-blue-50 dark:bg-blue-900/20 ring-2 ring-blue-400/50 dark:ring-blue-500/30 ring-inset"
                     : "hover:bg-slate-50 dark:hover:bg-zinc-900/30"
                 }`}
               >
                 <div className="px-4 py-3">
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[10px] text-slate-400 dark:text-zinc-500">
+                    <span className={`text-[10px] ${isActive ? "text-blue-500 dark:text-blue-400 font-medium" : "text-slate-400 dark:text-zinc-500"}`}>
                       p.{snippet.document_page} &rarr; p.{snippet.source_page}
                     </span>
                     <span className={`text-xs font-bold tabular-nums ${getSimilarityColorClass(snippet.similarity)}`}>
@@ -146,10 +144,10 @@ export default function MatchBreakdown({
                   </div>
 
                   <div
-                    className="border-l-2 pl-3 py-0.5"
+                    className={`border-l-2 pl-3 py-0.5 transition-all ${isActive ? "border-l-[3px]" : ""}`}
                     style={{ borderColor: source.source_color }}
                   >
-                    <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-300 line-clamp-3">
+                    <p className={`text-xs leading-relaxed ${isActive ? "text-slate-800 dark:text-zinc-100 line-clamp-none" : "text-slate-600 dark:text-zinc-300 line-clamp-3"}`}>
                       &ldquo;{normalizeSnippet(snippet.source_text)}&rdquo;
                     </p>
                   </div>
