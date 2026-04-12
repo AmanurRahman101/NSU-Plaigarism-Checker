@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { useSearchParams } from "react-router-dom";
@@ -18,7 +18,8 @@ import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import UploadZone from "../components/upload/UploadZone";
 import ConfirmModal from "../components/ui/ConfirmModal";
-import type { UploadResponse, UserInfo } from "../types";
+import { formatFileSize } from "../utils/formatFileSize";
+import type { BackgroundJob, UserInfo } from "../types";
 
 interface RefFile {
   filename: string;
@@ -60,6 +61,7 @@ export default function AdminPanel() {
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [deletingBulk, setDeletingBulk] = useState(false);
   const [selectedRefs, setSelectedRefs] = useState<Set<string>>(new Set());
+  const [activeUploadJob, setActiveUploadJob] = useState<BackgroundJob | null>(null);
   const [activeTab, setActiveTab] = useState<"corpus" | "users">(
     searchParams.get("tab") === "users" ? "users" : "corpus"
   );
@@ -119,6 +121,60 @@ export default function AdminPanel() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const fetchRefsRef = useRef(fetchRefs);
+  fetchRefsRef.current = fetchRefs;
+
+  const startUploadJobPolling = useCallback((jobId: string) => {
+    const poll = async () => {
+      try {
+        const { data } = await api.get<BackgroundJob>(`/references/jobs/${jobId}`);
+        setActiveUploadJob(data);
+        setLoading(data.status === "queued" || data.status === "running");
+        if (data.status === "queued" || data.status === "running") {
+          setTimeout(poll, 1500);
+          return;
+        }
+        if (data.status === "completed") {
+          const parsed = data.result_json ? JSON.parse(data.result_json) as { items?: Array<{ status: string }> } : {};
+          const items = parsed.items ?? [];
+          const success = items.filter((i) => i.status === "completed").length;
+          const failed = items.filter((i) => i.status === "failed").length;
+          if (success) toast.success(`Uploaded ${success} file${success > 1 ? "s" : ""} to global corpus.`);
+          if (failed) toast.error(`${failed} file${failed > 1 ? "s" : ""} failed.`);
+          setFiles([]);
+          fetchRefsRef.current();
+        } else if (data.status === "failed") {
+          toast.error(data.error_text || "Upload failed.");
+        } else if (data.status === "cancelled") {
+          toast("Upload cancelled.");
+        }
+      } catch {
+        setLoading(false);
+      }
+    };
+    poll();
+  }, []);
+
+  const startUploadJobPollingRef = useRef(startUploadJobPolling);
+  startUploadJobPollingRef.current = startUploadJobPolling;
+
+  // Restore active upload job on mount — runs exactly once
+  useEffect(() => {
+    const restore = async () => {
+      try {
+        const { data } = await api.get<BackgroundJob[]>("/references/jobs/active");
+        if (!data.length) return;
+        setActiveUploadJob(data[0]);
+        setLoading(data[0].status === "queued" || data[0].status === "running");
+        startUploadJobPollingRef.current(data[0].job_id);
+      } catch {
+        // ignore
+      }
+    };
+    restore();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const tab = searchParams.get("tab");
     if (tab === "users" || tab === "corpus") {
@@ -143,25 +199,18 @@ export default function AdminPanel() {
   const handleUploadAll = async () => {
     if (files.length === 0) return;
     setLoading(true);
-
-    let success = 0;
-    let failed = 0;
-    for (const file of files) {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("is_admin", "true");
-      try {
-        await api.post<UploadResponse>("/references/upload", form);
-        success++;
-      } catch {
-        failed++;
-      }
+    const form = new FormData();
+    files.forEach((file) => form.append("files", file));
+    form.append("is_admin", "true");
+    try {
+      const { data } = await api.post<BackgroundJob>("/references/upload-job", form);
+      setActiveUploadJob(data);
+      startUploadJobPolling(data.job_id);
+      toast("Global upload is running in background.");
+    } catch {
+      setLoading(false);
+      toast.error("Failed to start global upload.");
     }
-    if (success) toast.success(`Uploaded ${success} file${success > 1 ? "s" : ""} to global corpus.`);
-    if (failed) toast.error(`${failed} file${failed > 1 ? "s" : ""} failed.`);
-    setFiles([]);
-    setLoading(false);
-    fetchRefs();
   };
 
   const handleDelete = async (filename: string) => {
@@ -328,6 +377,11 @@ export default function AdminPanel() {
                   multiple
                   showRecentFiles={false}
                 />
+                {activeUploadJob && (activeUploadJob.status === "queued" || activeUploadJob.status === "running") && (
+                  <div className="mt-4 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 px-4 py-3 text-sm text-blue-700 dark:text-blue-300">
+                    {activeUploadJob.message ?? "Uploading to global corpus..."} ({activeUploadJob.progress_current}/{activeUploadJob.progress_total})
+                  </div>
+                )}
 
                 {/* File Queue */}
                 <AnimatePresence>
@@ -352,7 +406,7 @@ export default function AdminPanel() {
                           <div className="flex items-center gap-3">
                             <FileText className="w-5 h-5 text-slate-400" />
                             <span className="text-sm text-slate-700 dark:text-zinc-300">{file.name}</span>
-                            <span className="text-xs text-slate-400">({(file.size / 1024).toFixed(1)} KB)</span>
+                            <span className="text-xs text-slate-400">({formatFileSize(file.size)})</span>
                           </div>
                           <button
                             onClick={() => setFiles(prev => prev.filter((_, i) => i !== index))}

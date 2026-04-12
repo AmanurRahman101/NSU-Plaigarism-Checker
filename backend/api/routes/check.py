@@ -1,17 +1,19 @@
 import json
 import os
 import shutil
+import threading
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from typing import List
 
-from db.database import get_db
-from db.models import User, CheckReport
+from db.database import get_db, SessionLocal
+from db.models import User, CheckReport, BackgroundJob
 from api.deps import get_current_user
-from api.schemas import PlagiarismReport, CheckHistoryItem, CheckHistoryDetail
+from api.schemas import PlagiarismReport, CheckHistoryItem, CheckHistoryDetail, BackgroundJobItem
 from core.comparison import build_chroma_filter, run_plagiarism_check, run_text_plagiarism_check
 from config import CHECK_REPORTS_DIR, UPLOADS_DIR
 
@@ -51,6 +53,85 @@ def _validate_pdf(file: UploadFile):
     file.file.seek(0)
     if size > MAX_FILE_SIZE:
         raise HTTPException(status_code=400, detail=f"File too large. Max size is {MAX_FILE_SIZE // (1024*1024)} MB.")
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _set_job_progress(
+    db: Session,
+    job: BackgroundJob,
+    *,
+    status: str | None = None,
+    current: int | None = None,
+    total: int | None = None,
+    message: str | None = None,
+    error: str | None = None,
+    result: dict | None = None,
+    finished: bool = False,
+) -> None:
+    if status is not None:
+        job.status = status
+    if current is not None:
+        job.progress_current = current
+    if total is not None:
+        job.progress_total = max(1, total)
+    if message is not None:
+        job.message = message
+    if error is not None:
+        job.error_text = error
+    if result is not None:
+        job.result_json = json.dumps(result)
+    if finished:
+        job.finished_at = _utcnow()
+    db.add(job)
+    db.commit()
+
+
+def _is_job_cancelled(db: Session, job: BackgroundJob) -> bool:
+    db.refresh(job)
+    return job.status == "cancelled"
+
+
+def _create_check_report(
+    db: Session,
+    *,
+    user_id: int,
+    report: dict,
+    check_mode: str,
+    bulk_run_id: str | None = None,
+    checked_temp_path: str | None = None,
+    checked_original_name: str | None = None,
+) -> CheckReport:
+    db_report = CheckReport(
+        user_id=user_id,
+        document_name=report["document_name"],
+        overall_plagiarism_percent=report["overall_plagiarism_percent"],
+        total_pages=report["total_pages"],
+        total_sentences=report["total_sentences"],
+        total_flagged=report["total_flagged"],
+        check_mode=check_mode,
+        bulk_run_id=bulk_run_id if check_mode == "bulk" else None,
+        report_json="{}",
+    )
+    db.add(db_report)
+    db.commit()
+    db.refresh(db_report)
+
+    if checked_temp_path:
+        checked_pdf_path, checked_pdf_filename = _persist_checked_pdf(
+            checked_temp_path,
+            db_report.id,
+            checked_original_name,
+        )
+        db_report.checked_pdf_path = checked_pdf_path
+        db_report.checked_pdf_filename = checked_pdf_filename
+
+    db_report.report_json = json.dumps(report)
+    db.commit()
+    db.refresh(db_report)
+    return db_report
 
 
 @router.post("/", response_model=PlagiarismReport)
@@ -181,6 +262,442 @@ async def check_text_plagiarism(
     db.refresh(db_report)
 
     return report
+
+
+def _run_pdf_check_job(
+    *,
+    job_id: str,
+    user_id: int,
+    temp_path: str,
+    original_filename: str,
+    chroma_filter: dict,
+    check_mode: str,
+    bulk_run_id: str | None,
+) -> None:
+    db = SessionLocal()
+    try:
+        job = db.query(BackgroundJob).filter(BackgroundJob.job_id == job_id).first()
+        if not job:
+            return
+
+        _set_job_progress(db, job, status="running", current=1, total=6, message="Uploading and preparing file...")
+        _last_step = [0]
+        def _progress(step: int, total: int, message: str) -> None:
+            if step == _last_step[0]:
+                return
+            _last_step[0] = step
+            _set_job_progress(db, job, status="running", current=step, total=total, message=message)
+
+        report = run_plagiarism_check(
+            temp_path,
+            chroma_filter,
+            original_filename=original_filename,
+            progress_callback=_progress,
+        )
+        _set_job_progress(db, job, status="running", current=5, total=6, message="Saving report and final PDF...")
+        db_report = _create_check_report(
+            db,
+            user_id=user_id,
+            report=report,
+            check_mode=check_mode,
+            bulk_run_id=bulk_run_id,
+            checked_temp_path=temp_path,
+            checked_original_name=original_filename,
+        )
+        _set_job_progress(
+            db,
+            job,
+            status="completed",
+            current=6,
+            total=6,
+            message="Completed",
+            result={"report": report, "report_id": db_report.id},
+            finished=True,
+        )
+    except Exception as exc:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+        job = db.query(BackgroundJob).filter(BackgroundJob.job_id == job_id).first()
+        if job:
+            _set_job_progress(db, job, status="failed", error=str(exc), message="Failed", finished=True)
+    finally:
+        db.close()
+
+
+def _run_text_check_job(
+    *,
+    job_id: str,
+    user_id: int,
+    text: str,
+    chroma_filter: dict,
+) -> None:
+    db = SessionLocal()
+    try:
+        job = db.query(BackgroundJob).filter(BackgroundJob.job_id == job_id).first()
+        if not job:
+            return
+        _set_job_progress(db, job, status="running", current=1, total=6, message="Preparing text input...")
+        _last_step = [0]
+        def _progress(step: int, total: int, message: str) -> None:
+            if step == _last_step[0]:
+                return
+            _last_step[0] = step
+            _set_job_progress(db, job, status="running", current=step, total=total, message=message)
+
+        report = run_text_plagiarism_check(
+            text,
+            chroma_filter,
+            document_name="Text Input",
+            progress_callback=_progress,
+        )
+        _set_job_progress(db, job, status="running", current=5, total=6, message="Saving report...")
+        db_report = _create_check_report(
+            db,
+            user_id=user_id,
+            report=report,
+            check_mode="text",
+        )
+        _set_job_progress(
+            db,
+            job,
+            status="completed",
+            current=6,
+            total=6,
+            message="Completed",
+            result={"report": report, "report_id": db_report.id},
+            finished=True,
+        )
+    except Exception as exc:
+        job = db.query(BackgroundJob).filter(BackgroundJob.job_id == job_id).first()
+        if job:
+            _set_job_progress(db, job, status="failed", error=str(exc), message="Failed", finished=True)
+    finally:
+        db.close()
+
+
+def _run_bulk_check_job(
+    *,
+    job_id: str,
+    user_id: int,
+    temp_files: list[tuple[str, str]],
+    chroma_filter: dict,
+) -> None:
+    db = SessionLocal()
+    try:
+        job = db.query(BackgroundJob).filter(BackgroundJob.job_id == job_id).first()
+        if not job:
+            return
+        total = len(temp_files)
+        bulk_id = str(uuid.uuid4())
+        results: list[dict] = []
+        _set_job_progress(db, job, status="running", current=0, total=total, message="Starting bulk run...")
+
+        for idx, (temp_path, filename) in enumerate(temp_files):
+            if _is_job_cancelled(db, job):
+                _set_job_progress(
+                    db,
+                    job,
+                    status="cancelled",
+                    current=idx,
+                    total=total,
+                    message="Cancelled by user",
+                    result={"items": results},
+                    finished=True,
+                )
+                for rem, _ in temp_files[idx:]:
+                    if os.path.exists(rem):
+                        os.remove(rem)
+                return
+
+            try:
+                _set_job_progress(
+                    db,
+                    job,
+                    status="running",
+                    current=idx,
+                    total=total,
+                    message=f"Analyzing {filename} ({idx + 1}/{total})...",
+                )
+                report = run_plagiarism_check(temp_path, chroma_filter, original_filename=filename)
+                db_report = _create_check_report(
+                    db,
+                    user_id=user_id,
+                    report=report,
+                    check_mode="bulk",
+                    bulk_run_id=bulk_id,
+                    checked_temp_path=temp_path,
+                    checked_original_name=filename,
+                )
+                results.append({
+                    "fileName": filename,
+                    "status": "completed",
+                    "report_id": db_report.id,
+                    "overall_plagiarism_percent": report["overall_plagiarism_percent"],
+                })
+            except Exception as file_exc:
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
+                results.append({
+                    "fileName": filename,
+                    "status": "failed",
+                    "error": str(file_exc),
+                })
+
+        _set_job_progress(
+            db,
+            job,
+            status="completed",
+            current=total,
+            total=total,
+            message="Bulk run completed",
+            result={"items": results},
+            finished=True,
+        )
+    except Exception as exc:
+        job = db.query(BackgroundJob).filter(BackgroundJob.job_id == job_id).first()
+        if job:
+            _set_job_progress(db, job, status="failed", error=str(exc), message="Failed", finished=True)
+    finally:
+        db.close()
+
+
+@router.post("/jobs/pdf", response_model=BackgroundJobItem)
+async def start_pdf_check_job(
+    file: UploadFile = File(...),
+    check_admin: bool = Form(True),
+    check_private: bool = Form(True),
+    admin_files: str = Form("[]"),
+    private_files: str = Form("[]"),
+    check_mode: str = Form("single"),
+    bulk_run_id: str | None = Form(None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _validate_pdf(file)
+    if not check_admin and not check_private:
+        raise HTTPException(status_code=400, detail="Select at least one dataset.")
+
+    try:
+        admin_file_list: list[str] = json.loads(admin_files) if admin_files else []
+        private_file_list: list[str] = json.loads(private_files) if private_files else []
+    except (json.JSONDecodeError, TypeError):
+        admin_file_list = []
+        private_file_list = []
+
+    chroma_filter = build_chroma_filter(
+        check_admin,
+        check_private,
+        str(current_user.id),
+        admin_file_list=admin_file_list,
+        private_file_list=private_file_list,
+    )
+    temp_path = _save_temp(file)
+    job = BackgroundJob(
+        job_id=uuid.uuid4().hex,
+        user_id=current_user.id,
+        job_type="check_pdf",
+        status="queued",
+        progress_current=1,
+        progress_total=6,
+        message="Queued",
+        payload_json=json.dumps({"filename": file.filename, "check_mode": check_mode}),
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    threading.Thread(
+        target=_run_pdf_check_job,
+        kwargs={
+            "job_id": job.job_id,
+            "user_id": current_user.id,
+            "temp_path": temp_path,
+            "original_filename": file.filename or "upload.pdf",
+            "chroma_filter": chroma_filter,
+            "check_mode": "bulk" if check_mode == "bulk" else "single",
+            "bulk_run_id": bulk_run_id if check_mode == "bulk" else None,
+        },
+        daemon=True,
+    ).start()
+    return job
+
+
+@router.post("/jobs/text", response_model=BackgroundJobItem)
+async def start_text_check_job(
+    text: str = Form(...),
+    check_admin: bool = Form(True),
+    check_private: bool = Form(True),
+    admin_files: str = Form("[]"),
+    private_files: str = Form("[]"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not text or not text.strip():
+        raise HTTPException(status_code=400, detail="Text input is empty.")
+    if len(text) > MAX_TEXT_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Text exceeds the {MAX_TEXT_LENGTH:,} character limit.")
+    if not check_admin and not check_private:
+        raise HTTPException(status_code=400, detail="Select at least one dataset.")
+
+    try:
+        admin_file_list: list[str] = json.loads(admin_files) if admin_files else []
+        private_file_list: list[str] = json.loads(private_files) if private_files else []
+    except (json.JSONDecodeError, TypeError):
+        admin_file_list = []
+        private_file_list = []
+
+    chroma_filter = build_chroma_filter(
+        check_admin,
+        check_private,
+        str(current_user.id),
+        admin_file_list=admin_file_list,
+        private_file_list=private_file_list,
+    )
+
+    job = BackgroundJob(
+        job_id=uuid.uuid4().hex,
+        user_id=current_user.id,
+        job_type="check_text",
+        status="queued",
+        progress_current=1,
+        progress_total=6,
+        message="Queued",
+        payload_json=json.dumps({"length": len(text)}),
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    threading.Thread(
+        target=_run_text_check_job,
+        kwargs={
+            "job_id": job.job_id,
+            "user_id": current_user.id,
+            "text": text,
+            "chroma_filter": chroma_filter,
+        },
+        daemon=True,
+    ).start()
+    return job
+
+
+@router.post("/jobs/bulk", response_model=BackgroundJobItem)
+async def start_bulk_check_job(
+    files: List[UploadFile] = File(...),
+    check_admin: bool = Form(True),
+    check_private: bool = Form(True),
+    admin_files: str = Form("[]"),
+    private_files: str = Form("[]"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if len(files) < 2:
+        raise HTTPException(status_code=400, detail="Select at least 2 PDFs for bulk check.")
+    if not check_admin and not check_private:
+        raise HTTPException(status_code=400, detail="Select at least one dataset.")
+
+    temp_files: list[tuple[str, str]] = []
+    for file in files:
+        _validate_pdf(file)
+        temp_files.append((_save_temp(file), file.filename or "upload.pdf"))
+
+    try:
+        admin_file_list: list[str] = json.loads(admin_files) if admin_files else []
+        private_file_list: list[str] = json.loads(private_files) if private_files else []
+    except (json.JSONDecodeError, TypeError):
+        admin_file_list = []
+        private_file_list = []
+
+    chroma_filter = build_chroma_filter(
+        check_admin,
+        check_private,
+        str(current_user.id),
+        admin_file_list=admin_file_list,
+        private_file_list=private_file_list,
+    )
+
+    job = BackgroundJob(
+        job_id=uuid.uuid4().hex,
+        user_id=current_user.id,
+        job_type="check_bulk",
+        status="queued",
+        progress_current=0,
+        progress_total=max(1, len(temp_files)),
+        message="Queued",
+        payload_json=json.dumps({"files": [name for _, name in temp_files]}),
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    threading.Thread(
+        target=_run_bulk_check_job,
+        kwargs={
+            "job_id": job.job_id,
+            "user_id": current_user.id,
+            "temp_files": temp_files,
+            "chroma_filter": chroma_filter,
+        },
+        daemon=True,
+    ).start()
+    return job
+
+
+@router.get("/jobs/active", response_model=List[BackgroundJobItem])
+async def list_active_check_jobs(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return (
+        db.query(BackgroundJob)
+        .filter(
+            BackgroundJob.user_id == current_user.id,
+            BackgroundJob.job_type.in_(["check_pdf", "check_text", "check_bulk"]),
+            BackgroundJob.status.in_(["queued", "running"]),
+        )
+        .order_by(BackgroundJob.created_at.desc())
+        .all()
+    )
+
+
+@router.get("/jobs/{job_id}", response_model=BackgroundJobItem)
+async def get_check_job_status(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    job = (
+        db.query(BackgroundJob)
+        .filter(BackgroundJob.job_id == job_id, BackgroundJob.user_id == current_user.id)
+        .first()
+    )
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
+@router.post("/jobs/{job_id}/cancel", response_model=BackgroundJobItem)
+async def cancel_check_job(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    job = (
+        db.query(BackgroundJob)
+        .filter(BackgroundJob.job_id == job_id, BackgroundJob.user_id == current_user.id)
+        .first()
+    )
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status in ["completed", "failed", "cancelled"]:
+        return job
+    job.status = "cancelled"
+    job.message = "Cancelled by user"
+    job.finished_at = _utcnow()
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return job
 
 
 @router.get("/history", response_model=List[CheckHistoryItem])

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { Check, FolderOpen, FileText, Trash2, X, Upload, Database } from "lucide-react";
 import api from "../api/client";
 import UploadZone from "../components/upload/UploadZone";
 import ConfirmModal from "../components/ui/ConfirmModal";
-import type { UploadResponse } from "../types";
+import type { BackgroundJob } from "../types";
 
 interface RefFile {
   filename: string;
@@ -44,6 +44,7 @@ export default function MyReferences() {
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [deletingBulk, setDeletingBulk] = useState(false);
   const [selectedRefs, setSelectedRefs] = useState<Set<string>>(new Set());
+  const [activeUploadJob, setActiveUploadJob] = useState<BackgroundJob | null>(null);
 
   /* ── Fetch existing references ─────────────────────────────── */
   const fetchRefs = useCallback(async () => {
@@ -71,6 +72,60 @@ export default function MyReferences() {
     fetchRefs();
   }, [fetchRefs]);
 
+  const fetchRefsRef = useRef(fetchRefs);
+  fetchRefsRef.current = fetchRefs;
+
+  const startUploadJobPolling = useCallback((jobId: string) => {
+    const poll = async () => {
+      try {
+        const { data } = await api.get<BackgroundJob>(`/references/jobs/${jobId}`);
+        setActiveUploadJob(data);
+        setLoading(data.status === "queued" || data.status === "running");
+        if (data.status === "queued" || data.status === "running") {
+          setTimeout(poll, 1500);
+          return;
+        }
+        if (data.status === "completed") {
+          const parsed = data.result_json ? JSON.parse(data.result_json) as { items?: Array<{ status: string }> } : {};
+          const items = parsed.items ?? [];
+          const success = items.filter((i) => i.status === "completed").length;
+          const failed = items.filter((i) => i.status === "failed").length;
+          if (success) toast.success(`Uploaded ${success} file${success > 1 ? "s" : ""} successfully.`);
+          if (failed) toast.error(`${failed} file${failed > 1 ? "s" : ""} failed to upload.`);
+          setFiles([]);
+          fetchRefsRef.current();
+        } else if (data.status === "failed") {
+          toast.error(data.error_text || "Upload failed.");
+        } else if (data.status === "cancelled") {
+          toast("Upload cancelled.");
+        }
+      } catch {
+        setLoading(false);
+      }
+    };
+    poll();
+  }, []);
+
+  const startUploadJobPollingRef = useRef(startUploadJobPolling);
+  startUploadJobPollingRef.current = startUploadJobPolling;
+
+  // Restore active upload job on mount — runs exactly once
+  useEffect(() => {
+    const restore = async () => {
+      try {
+        const { data } = await api.get<BackgroundJob[]>("/references/jobs/active");
+        if (!data.length) return;
+        setActiveUploadJob(data[0]);
+        setLoading(data[0].status === "queued" || data[0].status === "running");
+        startUploadJobPollingRef.current(data[0].job_id);
+      } catch {
+        // ignore
+      }
+    };
+    restore();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /* ── Add files (with duplicate guard) ──────────────────────── */
   const existingNames = new Set(refs.map((r) => r.filename));
   const queuedNames = new Set(files.map((f) => f.name));
@@ -89,25 +144,18 @@ export default function MyReferences() {
   const handleUploadAll = async () => {
     if (files.length === 0) return;
     setLoading(true);
-
-    let success = 0;
-    let failed = 0;
-    for (const file of files) {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("is_admin", "false");
-      try {
-        await api.post<UploadResponse>("/references/upload", form);
-        success++;
-      } catch {
-        failed++;
-      }
+    const form = new FormData();
+    files.forEach((file) => form.append("files", file));
+    form.append("is_admin", "false");
+    try {
+      const { data } = await api.post<BackgroundJob>("/references/upload-job", form);
+      setActiveUploadJob(data);
+      startUploadJobPolling(data.job_id);
+      toast("Upload is running in background.");
+    } catch {
+      setLoading(false);
+      toast.error("Failed to start upload.");
     }
-    if (success) toast.success(`Uploaded ${success} file${success > 1 ? "s" : ""} successfully.`);
-    if (failed) toast.error(`${failed} file${failed > 1 ? "s" : ""} failed to upload.`);
-    setFiles([]);
-    setLoading(false);
-    fetchRefs();
   };
 
   /* ── Delete a reference ────────────────────────────────────── */
@@ -233,6 +281,11 @@ export default function MyReferences() {
             multiple
             showRecentFiles={false}
           />
+          {activeUploadJob && (activeUploadJob.status === "queued" || activeUploadJob.status === "running") && (
+            <div className="mt-4 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 px-4 py-3 text-sm text-blue-700 dark:text-blue-300">
+              {activeUploadJob.message ?? "Uploading references..."} ({activeUploadJob.progress_current}/{activeUploadJob.progress_total})
+            </div>
+          )}
 
           {/* File Queue */}
           <AnimatePresence>

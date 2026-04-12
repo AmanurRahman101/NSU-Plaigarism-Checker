@@ -11,6 +11,7 @@ import {
   X,
   Eye,
   Layers,
+  Type,
 } from "lucide-react";
 import api from "../api/client";
 import ReportViewer from "../components/report/ReportViewer";
@@ -40,7 +41,7 @@ const itemVariants = {
   },
 };
 
-type HistoryMode = "single" | "bulk";
+type HistoryMode = "single" | "bulk" | "text";
 
 interface BulkHistoryRun {
   id: string;
@@ -163,7 +164,8 @@ export default function History() {
     return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   };
 
-  const singleItems = items.filter((item) => item.check_mode !== "bulk" || !item.bulk_run_id);
+  const singleItems = items.filter((item) => item.check_mode === "single");
+  const textItems = items.filter((item) => item.check_mode === "text");
 
   const bulkRunMap = new Map<string, CheckHistoryItem[]>();
   for (const item of items) {
@@ -200,6 +202,7 @@ export default function History() {
   const filteredBulkRuns = bulkRuns.filter((run) =>
     run.items.some((item) => item.document_name.toLowerCase().includes(query))
   );
+  const filteredTextItems = textItems.filter((item) => item.document_name.toLowerCase().includes(query));
 
   const getModeStats = () => {
     if (historyMode === "bulk") {
@@ -212,6 +215,18 @@ export default function History() {
         { label: "Files In Runs", value: filteredBulkRuns.reduce((sum, run) => sum + run.fileCount, 0) },
         { label: "Flagged Files", value: filteredBulkRuns.reduce((sum, run) => sum + run.items.filter((item) => item.total_flagged > 0).length, 0) },
         { label: "Avg. Plagiarism", value: `${avgPlagiarism}%` },
+      ];
+    }
+
+    if (historyMode === "text") {
+      const now = new Date();
+      const curMonth = now.getMonth();
+      const curYear = now.getFullYear();
+      return [
+        { label: "Text Checks", value: filteredTextItems.length },
+        { label: "This Month", value: filteredTextItems.filter((item) => { const d = new Date(item.created_at); return d.getMonth() === curMonth && d.getFullYear() === curYear; }).length },
+        { label: "Flagged", value: filteredTextItems.filter((item) => item.total_flagged > 0).length },
+        { label: "Clean", value: filteredTextItems.filter((item) => item.total_flagged === 0).length },
       ];
     }
 
@@ -240,39 +255,42 @@ export default function History() {
               Check History
             </h1>
             <p className="text-slate-500 dark:text-zinc-400 mt-1">
-              Review individual checks or grouped bulk runs
+              Single PDF checks, pasted text checks, or grouped bulk runs
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <div className="flex items-center rounded-xl bg-slate-100 dark:bg-zinc-800 p-1 gap-1">
-              <button
-                onClick={() => setHistoryMode("single")}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
-                  historyMode === "single"
-                    ? "bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm"
-                    : "text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-300"
-                }`}
-              >
-                <FileText className="w-4 h-4" />
-                Single Checks
-              </button>
-              <button
-                onClick={() => setHistoryMode("bulk")}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
-                  historyMode === "bulk"
-                    ? "bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm"
-                    : "text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-300"
-                }`}
-              >
-                <Layers className="w-4 h-4" />
-                Bulk Runs
-              </button>
+              {([
+                { key: "single" as const, label: "Single Checks", icon: FileText },
+                { key: "bulk" as const, label: "Bulk Checks", icon: Layers },
+                { key: "text" as const, label: "Text Checks", icon: Type },
+              ]).map(({ key, label, icon: Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setHistoryMode(key)}
+                  className={`flex-1 px-4 py-2 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-1.5 ${
+                    historyMode === key
+                      ? "bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm"
+                      : "text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-300"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="whitespace-nowrap">{label}</span>
+                </button>
+              ))}
             </div>
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 dark:text-zinc-500" />
               <input
                 type="text"
-                placeholder={historyMode === "bulk" ? "Search files in bulk runs..." : "Search documents..."}
+                placeholder={
+                  historyMode === "bulk"
+                    ? "Search files in bulk runs..."
+                    : historyMode === "text"
+                      ? "Search text checks..."
+                      : "Search documents..."
+                }
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 text-slate-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all w-full sm:w-64"
@@ -342,6 +360,20 @@ export default function History() {
                   : "Run a bulk plagiarism check and it will appear here as a grouped run."}
               </p>
             </div>
+          ) : historyMode === "text" && filteredTextItems.length === 0 ? (
+            <div className="p-12 text-center">
+              <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mx-auto mb-4">
+                <Type className="w-8 h-8 text-slate-400 dark:text-zinc-500" />
+              </div>
+              <h3 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 mb-2">
+                {searchQuery ? "No matches found" : "No text checks yet"}
+              </h3>
+              <p className="text-slate-500 dark:text-zinc-400 max-w-md mx-auto">
+                {searchQuery
+                  ? "Try adjusting your search terms."
+                  : "Run a text plagiarism check on the Check page and it will appear here only in this tab."}
+              </p>
+            </div>
           ) : (
             <div className="divide-y divide-slate-200 dark:divide-white/10">
               {historyMode === "single" && filteredSingleItems.map((item, index) => {
@@ -372,6 +404,63 @@ export default function History() {
                             </span>
                             <span>·</span>
                             <span>{item.total_pages} pages</span>
+                            <span>·</span>
+                            <span>{item.total_flagged} flagged</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between sm:justify-end gap-4">
+                        <div className="text-right">
+                          <span className={`text-2xl font-bold ${status.color}`}>
+                            {item.overall_plagiarism_percent}%
+                          </span>
+                          <p className="text-xs text-slate-400 dark:text-zinc-500">{status.label}</p>
+                        </div>
+                        <motion.button
+                          onClick={() => viewReport(item.id)}
+                          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 font-medium text-sm transition-colors"
+                          whileHover={{ scale: 1.02 }}
+                          whileTap={{ scale: 0.98 }}
+                        >
+                          <Eye className="w-4 h-4" />
+                          View
+                          <ChevronRight className="w-4 h-4" />
+                        </motion.button>
+                      </div>
+                    </div>
+                  </motion.div>
+                );
+              })}
+
+              {historyMode === "text" && filteredTextItems.map((item, index) => {
+                const status = getStatusConfig(item.overall_plagiarism_percent);
+                const StatusIcon = status.icon;
+
+                return (
+                  <motion.div
+                    key={item.id}
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: index * 0.03 }}
+                    className="p-4 sm:p-6 hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition-colors group"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-start gap-4">
+                        <div className={`w-12 h-12 rounded-xl ${status.bgColor} flex items-center justify-center flex-shrink-0`}>
+                          <StatusIcon className={`w-6 h-6 ${status.color}`} />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="font-semibold text-slate-800 dark:text-zinc-100 truncate">
+                            {item.document_name}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-3 mt-1 text-sm text-slate-500 dark:text-zinc-400">
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-4 h-4" />
+                              {formatDate(item.created_at)}
+                            </span>
+                            <span>·</span>
+                            <span>{item.total_sentences} sentences</span>
                             <span>·</span>
                             <span>{item.total_flagged} flagged</span>
                           </div>

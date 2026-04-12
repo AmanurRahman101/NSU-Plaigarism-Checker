@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
 from db.database import engine, Base, SessionLocal
-from db.models import User
+from db.models import User, BackgroundJob
 from api.auth import router as auth_router
 from api.routes.references import router as ref_router
 from api.routes.check import router as check_router
@@ -62,6 +62,20 @@ def _migrate_check_report_assets():
         with engine.begin() as conn:
             conn.execute(text("UPDATE check_reports SET check_mode = 'single' WHERE check_mode IS NULL"))
 
+def _cleanup_stale_jobs():
+    """Mark any running/queued jobs as failed — their threads died with the previous process."""
+    db = SessionLocal()
+    try:
+        stale = db.query(BackgroundJob).filter(BackgroundJob.status.in_(["queued", "running"])).all()
+        for job in stale:
+            job.status = "failed"
+            job.error_text = "Server restarted while job was in progress."
+        if stale:
+            db.commit()
+    finally:
+        db.close()
+
+
 try:
     _migrate_owner_flag()
 except Exception:
@@ -69,6 +83,11 @@ except Exception:
 
 try:
     _migrate_check_report_assets()
+except Exception:
+    pass
+
+try:
+    _cleanup_stale_jobs()
 except Exception:
     pass
 

@@ -8,10 +8,12 @@ This project is fully local at runtime: backend, frontend, SQLite, ChromaDB, and
 - Role-based access: the first registered user becomes admin; later users are regular users.
 - Reference management: upload PDFs into a global admin dataset or a private per-user dataset.
 - Per-check customization: include specific reference files without deleting the rest from ChromaDB.
+- Three check modes: Single Checks (PDF), Bulk Checks (multiple PDFs), and Text Checks (paste text).
 - Sentence-level semantic similarity with exact-text fallback.
 - PDF report viewer with highlight overlays and numbered source badges.
 - Downloadable annotated PDFs.
-- Single-check and bulk-check history views.
+- Persistent background jobs: checks and uploads continue server-side even if you navigate away or log out, and resume in the UI on return.
+- History views with separate tabs for Single Checks, Bulk Checks, and Text Checks.
 - Dark mode with manual toggle.
 
 ## Tech stack
@@ -235,9 +237,10 @@ Rules:
 1. Register an account.
 2. The first registered account becomes `admin`.
 3. Upload references into the global or private dataset.
-4. Run a single or bulk plagiarism check.
+4. Run a plagiarism check: Single Check (upload PDF), Bulk Check (multiple PDFs), or Text Check (paste text).
 5. Optionally customize which reference files are included for the check.
-6. View saved reports in History.
+6. Checks run as background jobs — you can navigate away and return to see progress.
+7. View saved reports in History (separate tabs for each check type).
 
 ## API overview
 
@@ -251,7 +254,10 @@ Rules:
 
 ### References
 
-- `POST /api/references/upload`
+- `POST /api/references/upload-job` — start a background reference upload
+- `GET /api/references/jobs/active` — list active upload jobs for the current user
+- `GET /api/references/jobs/{job_id}` — poll upload job status
+- `POST /api/references/jobs/{job_id}/cancel` — cancel an upload job
 - `GET /api/references/mine`
 - `GET /api/references/global`
 - `DELETE /api/references/delete`
@@ -259,7 +265,12 @@ Rules:
 
 ### Checks
 
-- `POST /api/check/`
+- `POST /api/check/jobs/pdf` — start a single PDF check (background job)
+- `POST /api/check/jobs/text` — start a text check (background job)
+- `POST /api/check/jobs/bulk` — start a bulk check (background job)
+- `GET /api/check/jobs/active` — list active check jobs for the current user
+- `GET /api/check/jobs/{job_id}` — poll check job status
+- `POST /api/check/jobs/{job_id}/cancel` — cancel a check job
 - `GET /api/check/history`
 - `GET /api/check/history/{report_id}`
 - `GET /api/check/history/{report_id}/pdf`
@@ -323,6 +334,11 @@ Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force
 - Only PDF files are accepted.
 - Maximum file size is 20 MB per file.
 - Global uploads are admin-only.
+
+### Frontend keeps polling a job that never finishes
+
+- The backend thread for that job likely died during a server restart.
+- Restart the backend — on startup it automatically marks orphaned "running"/"queued" jobs as "failed", which stops the polling.
 
 ### History or bulk behavior looks outdated after backend changes
 

@@ -2,4 +2,4 @@ __pycache__/
 *.pyc
 venv/
 node_modules/
-backend/data/nsu_plagiarism.db
+backend/data/
