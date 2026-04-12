@@ -14,6 +14,7 @@ from db.models import User, BackgroundJob
 from api.auth import router as auth_router
 from api.routes.references import router as ref_router
 from api.routes.check import router as check_router
+from core.dispatcher import start_dispatcher
 
 # Create all SQL tables on startup
 Base.metadata.create_all(bind=engine)
@@ -39,28 +40,32 @@ def _migrate_owner_flag():
 
 def _migrate_check_report_assets():
     inspector = inspect(engine)
-    if "check_reports" not in inspector.get_table_names():
-        return
+    if "check_reports" in inspector.get_table_names():
+        columns = [c["name"] for c in inspector.get_columns("check_reports")]
+        statements: list[str] = []
+        if "checked_pdf_path" not in columns:
+            statements.append("ALTER TABLE check_reports ADD COLUMN checked_pdf_path VARCHAR")
+        if "checked_pdf_filename" not in columns:
+            statements.append("ALTER TABLE check_reports ADD COLUMN checked_pdf_filename VARCHAR")
+        if "check_mode" not in columns:
+            statements.append("ALTER TABLE check_reports ADD COLUMN check_mode VARCHAR DEFAULT 'single'")
+        if "bulk_run_id" not in columns:
+            statements.append("ALTER TABLE check_reports ADD COLUMN bulk_run_id VARCHAR")
 
-    columns = [c["name"] for c in inspector.get_columns("check_reports")]
-    statements: list[str] = []
-    if "checked_pdf_path" not in columns:
-        statements.append("ALTER TABLE check_reports ADD COLUMN checked_pdf_path VARCHAR")
-    if "checked_pdf_filename" not in columns:
-        statements.append("ALTER TABLE check_reports ADD COLUMN checked_pdf_filename VARCHAR")
-    if "check_mode" not in columns:
-        statements.append("ALTER TABLE check_reports ADD COLUMN check_mode VARCHAR DEFAULT 'single'")
-    if "bulk_run_id" not in columns:
-        statements.append("ALTER TABLE check_reports ADD COLUMN bulk_run_id VARCHAR")
+        if statements:
+            with engine.begin() as conn:
+                for statement in statements:
+                    conn.execute(text(statement))
 
-    if statements:
-        with engine.begin() as conn:
-            for statement in statements:
-                conn.execute(text(statement))
+        if "check_mode" not in columns:
+            with engine.begin() as conn:
+                conn.execute(text("UPDATE check_reports SET check_mode = 'single' WHERE check_mode IS NULL"))
 
-    if "check_mode" not in columns:
-        with engine.begin() as conn:
-            conn.execute(text("UPDATE check_reports SET check_mode = 'single' WHERE check_mode IS NULL"))
+    if "background_jobs" in inspector.get_table_names():
+        columns = [c["name"] for c in inspector.get_columns("background_jobs")]
+        if "started_at" not in columns:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE background_jobs ADD COLUMN started_at DATETIME"))
 
 def _cleanup_stale_jobs():
     """Mark any running/queued jobs as failed — their threads died with the previous process."""
@@ -105,6 +110,7 @@ app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
 app.include_router(ref_router, prefix="/api/references", tags=["References"])
 app.include_router(check_router, prefix="/api/check", tags=["Check"])
 
+start_dispatcher()
 
 @app.get("/")
 def root():

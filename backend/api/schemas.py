@@ -188,9 +188,10 @@ class BackgroundJobItem(BaseModel):
     result_json: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
+    started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None
 
-    @field_validator("created_at", "updated_at", "finished_at", mode="before")
+    @field_validator("created_at", "updated_at", "finished_at", "started_at", mode="before")
     @classmethod
     def _ensure_dt_utc(cls, v: datetime | None) -> datetime | None:
         if isinstance(v, datetime) and v.tzinfo is None:
@@ -199,3 +200,18 @@ class BackgroundJobItem(BaseModel):
 
     class Config:
         from_attributes = True
+
+class QueuedJobSummary(BaseModel):
+    id: str
+    filename: Optional[str] = None
+    created_at: datetime
+    queue_position: int
+
+class JobSummaryResponse(BaseModel):
+    running_job: Optional[BackgroundJobItem] = None
+    queued_count: int
+    queued_jobs: list[QueuedJobSummary]
+
+class JobCreationResponse(BackgroundJobItem):
+    queue_position: int
+    has_running_job_for_user: bool
