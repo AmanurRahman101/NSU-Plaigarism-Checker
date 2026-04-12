@@ -137,6 +137,7 @@ export interface BackgroundJob {
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   progress_current: number;
   progress_total: number;
+  payload_json?: string | null;
   message?: string | null;
   error_text?: string | null;
   result_json?: string | null;

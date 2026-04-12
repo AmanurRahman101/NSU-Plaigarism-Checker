@@ -731,19 +731,25 @@ async def get_check_jobs_summary(
         "queued_jobs": queued_summaries
     }
 
+from datetime import timedelta
+
 @router.get("/jobs/active", response_model=List[BackgroundJobItem])
 async def list_active_check_jobs(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    # Fetch the most recent job, whether queued, running, or recently completed (within last 24h).
+    # This allows users to see their completed report if they log out and log back in.
+    threshold = _utcnow() - timedelta(hours=24)
     return (
         db.query(BackgroundJob)
         .filter(
             BackgroundJob.user_id == current_user.id,
             BackgroundJob.job_type.in_(["check_pdf", "check_text", "check_bulk"]),
-            BackgroundJob.status.in_(["queued", "running"]),
+            (BackgroundJob.status.in_(["queued", "running"])) | (BackgroundJob.created_at >= threshold)
         )
         .order_by(BackgroundJob.created_at.desc())
+        .limit(1)
         .all()
     )
 
