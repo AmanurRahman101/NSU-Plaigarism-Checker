@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { FileSearch, AlertCircle, CheckCircle2, Sparkles, ArrowRight, FileText, Shield, Layers, X, Trash2, Type } from "lucide-react";
 import api from "../api/client";
-import type { BackgroundJob, CheckHistoryDetail, PlagiarismReport, RefFile } from "../types";
+import type { BackgroundJob, CheckHistoryDetail, PlagiarismReport, RefFile, JobCreationResponse, JobSummaryResponse } from "../types";
 import UploadZone from "../components/upload/UploadZone";
 import DatasetToggles from "../components/upload/DatasetToggles";
 import ReportViewer from "../components/report/ReportViewer";
@@ -159,6 +159,7 @@ export default function CheckPage() {
   const [bulkCurrentIndex, setBulkCurrentIndex] = useState(-1);
   const [selectedBulkResult, setSelectedBulkResult] = useState<number | null>(null);
   const [activeCheckJob, setActiveCheckJob] = useState<BackgroundJob | null>(null);
+  const [jobSummary, setJobSummary] = useState<JobSummaryResponse | null>(null);
   const bulkAbortRef = useRef(false);
   const bulkRequestControllerRef = useRef<AbortController | null>(null);
 
@@ -224,6 +225,44 @@ export default function CheckPage() {
 
   const loadReportRef = useRef(loadReportFromHistory);
   loadReportRef.current = loadReportFromHistory;
+
+  useEffect(() => {
+    let timeoutId: number;
+    let isMounted = true;
+
+    const fetchSummary = async () => {
+      try {
+        const { data } = await api.get<JobSummaryResponse>("/check/jobs/summary");
+        if (isMounted) {
+          setJobSummary(data);
+          
+          if (data.running_job || data.queued_count > 0) {
+            timeoutId = window.setTimeout(fetchSummary, 3000);
+          }
+        }
+      } catch (err) {
+        // Handle error silently
+      }
+    };
+    
+    fetchSummary();
+
+    return () => {
+      isMounted = false;
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, []);
+
+  const handleCancelJob = async (jobId: string) => {
+    try {
+      await api.post(`/check/jobs/${jobId}/cancel`);
+      // Update immediately
+      const { data } = await api.get<JobSummaryResponse>("/check/jobs/summary");
+      setJobSummary(data);
+    } catch (e) {
+      // Ignored
+    }
+  };
 
   const startJobPolling = useCallback((jobId: string, checkMode: CheckMode) => {
     const poll = async () => {
@@ -395,10 +434,14 @@ export default function CheckPage() {
     form.append("check_mode", "single");
 
     try {
-      const { data } = await api.post<BackgroundJob>("/check/jobs/pdf", form);
-      setActiveCheckJob(data);
-      startJobPolling(data.job_id, "single");
-      toast("PDF check is running in background.");
+      const { data } = await api.post<JobCreationResponse>("/check/jobs/pdf", form);
+      if (data.has_running_job_for_user) {
+        toast(`Added to queue at position ${data.queue_position}.`);
+      } else {
+        setActiveCheckJob(data);
+        startJobPolling(data.job_id, "single");
+        toast("PDF check is running in background.");
+      }
     } catch (err: unknown) {
       interface AxiosErr {
         response?: { data?: { detail?: string } };
@@ -449,10 +492,14 @@ export default function CheckPage() {
     form.append("check_mode", "text");
 
     try {
-      const { data } = await api.post<BackgroundJob>("/check/jobs/text", form);
-      setActiveCheckJob(data);
-      startJobPolling(data.job_id, "text");
-      toast("Text check is running in background.");
+      const { data } = await api.post<JobCreationResponse>("/check/jobs/text", form);
+      if (data.has_running_job_for_user) {
+        toast(`Added to queue at position ${data.queue_position}.`);
+      } else {
+        setActiveCheckJob(data);
+        startJobPolling(data.job_id, "text");
+        toast("Text check is running in background.");
+      }
     } catch (err: unknown) {
       interface AxiosErr {
         response?: { data?: { detail?: string } };
@@ -523,10 +570,14 @@ export default function CheckPage() {
     form.append("private_files", JSON.stringify(privateFilesToSend));
 
     try {
-      const { data } = await api.post<BackgroundJob>("/check/jobs/bulk", form);
-      setActiveCheckJob(data);
-      startJobPolling(data.job_id, "bulk");
-      toast("Bulk check is running in background.");
+      const { data } = await api.post<JobCreationResponse>("/check/jobs/bulk", form);
+      if (data.has_running_job_for_user) {
+        toast(`Added to queue at position ${data.queue_position}.`);
+      } else {
+        setActiveCheckJob(data);
+        startJobPolling(data.job_id, "bulk");
+        toast("Bulk check is running in background.");
+      }
     } catch (err: unknown) {
       interface AxiosErr {
         response?: { data?: { detail?: string } };
@@ -881,12 +932,12 @@ export default function CheckPage() {
           {mode === "single" && (
             <motion.button
               onClick={handleCheck}
-              disabled={!file || loading}
+              disabled={!file || (loading && !jobSummary?.running_job)}
               className="mt-6 hidden sm:flex w-full py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-lg shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed items-center justify-center gap-2 transition-all"
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
             >
-              {loading ? (
+              {loading && !jobSummary?.running_job ? (
                 <>
                   <motion.div
                     className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
@@ -894,6 +945,12 @@ export default function CheckPage() {
                     transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                   />
                   Analyzing...
+                </>
+              ) : jobSummary?.running_job ? (
+                <>
+                  <Layers className="w-5 h-5" />
+                  {jobSummary.queued_count > 0 ? `Add to Queue (${jobSummary.queued_count} waiting)` : "Add to Queue"}
+                  <ArrowRight className="w-5 h-5" />
                 </>
               ) : (
                 <>
@@ -909,12 +966,12 @@ export default function CheckPage() {
             <div className="mt-6 hidden sm:flex gap-3">
               <motion.button
                 onClick={handleBulkCheck}
-                disabled={bulkFiles.length < MIN_BULK_FILES || bulkProcessing}
+                disabled={bulkFiles.length < MIN_BULK_FILES || (bulkProcessing && !jobSummary?.running_job)}
                 className="flex-1 py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-lg shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all"
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
               >
-                {bulkProcessing ? (
+                {bulkProcessing && !jobSummary?.running_job ? (
                   <>
                     <motion.div
                       className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
@@ -922,6 +979,12 @@ export default function CheckPage() {
                       transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                     />
                     Processing {bulkCurrentIndex + 1}/{bulkFiles.length}...
+                  </>
+                ) : jobSummary?.running_job ? (
+                  <>
+                    <Layers className="w-5 h-5" />
+                    {jobSummary.queued_count > 0 ? `Add to Queue (${jobSummary.queued_count} waiting)` : "Add to Queue"}
+                    <ArrowRight className="w-5 h-5" />
                   </>
                 ) : (
                   <>
@@ -931,7 +994,7 @@ export default function CheckPage() {
                   </>
                 )}
               </motion.button>
-              {bulkProcessing && (
+              {bulkProcessing && !jobSummary?.running_job && (
                 <motion.button
                   onClick={stopBulkCheck}
                   initial={{ opacity: 0, scale: 0.9 }}
@@ -947,12 +1010,12 @@ export default function CheckPage() {
           {mode === "text" && (
             <motion.button
               onClick={handleTextCheck}
-              disabled={textInput.trim().length === 0 || textInput.length > MAX_TEXT_LENGTH || loading}
+              disabled={textInput.trim().length === 0 || textInput.length > MAX_TEXT_LENGTH || (loading && !jobSummary?.running_job)}
               className="mt-6 hidden sm:flex w-full py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-lg shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed items-center justify-center gap-2 transition-all"
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
             >
-              {loading ? (
+              {loading && !jobSummary?.running_job ? (
                 <>
                   <motion.div
                     className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
@@ -960,6 +1023,12 @@ export default function CheckPage() {
                     transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                   />
                   Analyzing...
+                </>
+              ) : jobSummary?.running_job ? (
+                <>
+                  <Layers className="w-5 h-5" />
+                  {jobSummary.queued_count > 0 ? `Add to Queue (${jobSummary.queued_count} waiting)` : "Add to Queue"}
+                  <ArrowRight className="w-5 h-5" />
                 </>
               ) : (
                 <>
@@ -981,27 +1050,27 @@ export default function CheckPage() {
           {mode === "single" && (
             <motion.button
               onClick={handleCheck}
-              disabled={!file || loading}
+              disabled={!file || (loading && !jobSummary?.running_job)}
               className="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 text-white font-semibold shadow-xl shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               whileTap={{ scale: 0.98 }}
             >
-              {loading ? "Analyzing..." : "Run Plagiarism Check"}
+              {loading && !jobSummary?.running_job ? "Analyzing..." : jobSummary?.running_job ? (jobSummary.queued_count > 0 ? `Add to Queue (${jobSummary.queued_count} waiting)` : "Add to Queue") : "Run Plagiarism Check"}
             </motion.button>
           )}
 
           {mode === "bulk" && (
             <div className="flex gap-2">
               <motion.button
-                onClick={bulkProcessing ? stopBulkCheck : handleBulkCheck}
-                disabled={bulkFiles.length < MIN_BULK_FILES && !bulkProcessing}
+                onClick={(bulkProcessing && !jobSummary?.running_job) ? stopBulkCheck : handleBulkCheck}
+                disabled={bulkFiles.length < MIN_BULK_FILES && !(bulkProcessing && !jobSummary?.running_job)}
                 className={`flex-1 py-4 px-6 rounded-xl text-white font-semibold shadow-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${
-                  bulkProcessing
+                  (bulkProcessing && !jobSummary?.running_job)
                     ? "bg-red-500 shadow-red-500/25"
                     : "bg-gradient-to-r from-blue-600 to-blue-700 shadow-blue-500/25"
                 }`}
                 whileTap={{ scale: 0.98 }}
               >
-                {bulkProcessing ? `Stop (${bulkCurrentIndex + 1}/${bulkFiles.length})` : `Run Bulk (${bulkFiles.length})`}
+                {(bulkProcessing && !jobSummary?.running_job) ? `Stop (${bulkCurrentIndex + 1}/${bulkFiles.length})` : jobSummary?.running_job ? (jobSummary.queued_count > 0 ? `Add to Queue (${jobSummary.queued_count} waiting)` : "Add to Queue") : `Run Bulk (${bulkFiles.length})`}
               </motion.button>
             </div>
           )}
@@ -1009,14 +1078,56 @@ export default function CheckPage() {
           {mode === "text" && (
             <motion.button
               onClick={handleTextCheck}
-              disabled={textInput.trim().length === 0 || textInput.length > MAX_TEXT_LENGTH || loading}
+              disabled={textInput.trim().length === 0 || textInput.length > MAX_TEXT_LENGTH || (loading && !jobSummary?.running_job)}
               className="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 text-white font-semibold shadow-xl shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               whileTap={{ scale: 0.98 }}
             >
-              {loading ? "Analyzing..." : "Check Text for Plagiarism"}
+              {loading && !jobSummary?.running_job ? "Analyzing..." : jobSummary?.running_job ? (jobSummary.queued_count > 0 ? `Add to Queue (${jobSummary.queued_count} waiting)` : "Add to Queue") : "Check Text for Plagiarism"}
             </motion.button>
           )}
         </motion.div>
+
+        {/* ── Queue Panel ─────────────────────────────────────── */}
+        <AnimatePresence>
+          {jobSummary && jobSummary.queued_count > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="glass rounded-2xl p-6 sm:p-8"
+            >
+              <h3 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 mb-4 flex items-center gap-2">
+                <Layers className="w-5 h-5 text-blue-500" />
+                Queued Checks ({jobSummary.queued_count})
+              </h3>
+              <div className="space-y-3">
+                {jobSummary.queued_jobs.map((qJob) => (
+                  <div key={qJob.id} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-white/10">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center font-bold text-blue-600 dark:text-blue-400">
+                        {qJob.queue_position}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-slate-800 dark:text-zinc-100">
+                          {qJob.filename || "Unknown file"}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-zinc-400">
+                          Added {new Date(qJob.created_at).toLocaleTimeString()}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleCancelJob(qJob.id)}
+                      className="px-3 py-1.5 text-xs font-medium text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* ── Progress Card ────────────────────────────────────── */}
         <AnimatePresence>

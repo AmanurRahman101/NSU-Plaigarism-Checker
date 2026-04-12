@@ -145,7 +145,7 @@ interface PageHighlightsProps {
   activeMatch: SentenceMatch | null;
   selectedSourceId: string | null;
   onSelectMatch: (match: SentenceMatch) => void;
-  width: number;
+  scale: number;
 }
 
 function PageHighlights({
@@ -153,12 +153,12 @@ function PageHighlights({
   activeMatch,
   selectedSourceId,
   onSelectMatch,
-  width,
+  scale,
 }: PageHighlightsProps) {
   const pageShellRef = useRef<HTMLDivElement | null>(null);
   const [highlightRects, setHighlightRects] = useState<HighlightRect[]>([]);
   const [badges, setBadges] = useState<BadgePosition[]>([]);
-  const [pageWidth, setPageWidth] = useState(width);
+  const [pageWidth, setPageWidth] = useState<number | undefined>(undefined);
 
   const pageRef = useRef(page);
   pageRef.current = page;
@@ -304,16 +304,16 @@ function PageHighlights({
 
   return (
     <motion.section
-      className="overflow-hidden"
+      className="overflow-hidden w-full flex justify-center"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
     >
-      <div className="bg-[#d6d9de] dark:bg-[#111317] px-2 py-3 sm:px-4 sm:py-4">
-        <div ref={pageShellRef} className="relative report-pdf-shell mx-auto" style={{ width: pageWidth }}>
+      <div className="bg-[#d6d9de] dark:bg-[#111317] px-2 py-3 sm:px-4 sm:py-4 min-w-max">
+        <div ref={pageShellRef} className="relative report-pdf-shell shrink-0 w-fit">
           <Page
             pageNumber={page.page}
-            width={width}
+            scale={scale}
             className="report-pdf-page"
             renderAnnotationLayer={false}
             renderTextLayer
@@ -457,16 +457,17 @@ export default function PdfDocumentPane({
 
   return (
     <div className="h-full flex flex-col min-h-0">
-      <div ref={containerRef} className="flex-1 min-h-0 overflow-y-auto bg-[#cfd4db] dark:bg-[#0d0f13] space-y-1">
+      <div ref={containerRef} className="flex-1 min-h-0 overflow-auto bg-[#cfd4db] dark:bg-[#0d0f13] space-y-1">
         {docKey === 0 ? (
           <div className="min-h-[320px] flex items-center justify-center text-slate-500 dark:text-zinc-400">
             <LoaderCircle className="w-5 h-5 animate-spin-slow mr-2" />Loading PDF...
           </div>
         ) : (
-        <Document
-          key={`${pdfUrl}-${docKey}`}
-          file={pdfUrl}
-          onLoadSuccess={({ numPages: n }) => {
+        <div className="flex flex-col items-center w-full min-w-fit">
+          <Document
+            key={`${pdfUrl}-${docKey}`}
+            file={pdfUrl}
+            onLoadSuccess={({ numPages: n }) => {
             setLoadError(null);
             setNumPages(n);
           }}
@@ -482,18 +483,22 @@ export default function PdfDocumentPane({
             </div>
           }
         >
-          {visiblePages.map((page) => (
-            <div key={page.page} id={`report-page-${page.page}`}>
-              <PageHighlights
-                page={page}
-                activeMatch={activeMatch}
-                selectedSourceId={selectedSourceId}
-                onSelectMatch={onSelectMatch}
-                width={containerWidth}
-              />
-            </div>
-          ))}
-        </Document>
+          {visiblePages.map((page) => {
+            const uniformScale = containerWidth / 612;
+            return (
+              <div key={page.page} id={`report-page-${page.page}`} className="w-full">
+                <PageHighlights
+                  page={page}
+                  activeMatch={activeMatch}
+                  selectedSourceId={selectedSourceId}
+                  onSelectMatch={onSelectMatch}
+                  scale={uniformScale}
+                />
+              </div>
+            );
+          })}
+          </Document>
+        </div>
         )}
       </div>
     </div>
