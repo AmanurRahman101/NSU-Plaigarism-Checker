@@ -32,3 +32,23 @@ class CheckReport(Base):
     checked_pdf_filename = Column(String, nullable=True)
     report_json = Column(Text, nullable=False)  # Full JSON report
     created_at = Column(DateTime, server_default=func.now())
+
+
+class BackgroundJob(Base):
+    __tablename__ = "background_jobs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    job_id = Column(String, unique=True, index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    job_type = Column(String, nullable=False)  # check_pdf | check_text | check_bulk | reference_upload
+    status = Column(String, nullable=False, default="queued")  # queued | running | completed | failed | cancelled
+    progress_current = Column(Integer, nullable=False, default=0)
+    progress_total = Column(Integer, nullable=False, default=1)
+    message = Column(String, nullable=True)
+    payload_json = Column(Text, nullable=True)
+    result_json = Column(Text, nullable=True)
+    error_text = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    started_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)

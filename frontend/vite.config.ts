@@ -12,13 +12,8 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-<<<<<<< HEAD
-        target: 'http://localhost:8000',
-        timeout: 300000, // 5 minutes for long-running checks
-=======
         target: apiProxyTarget,
         changeOrigin: true,
->>>>>>> origin/amanur
       },
     },
   },

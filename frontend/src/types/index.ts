@@ -58,7 +58,6 @@ export interface PageResult {
   high_similarity: number;
   moderate_similarity: number;
   matches: SentenceMatch[];
-  all_sentences?: string[];
 }
 
 export interface PlagiarismReport {
@@ -107,7 +106,7 @@ export interface CheckHistoryItem {
   total_pages: number;
   total_sentences: number;
   total_flagged: number;
-  check_mode: "single" | "bulk";
+  check_mode: "single" | "bulk" | "text";
   bulk_run_id?: string | null;
   checked_pdf_filename?: string | null;
   created_at: string;
@@ -130,6 +129,40 @@ export interface RefFile {
 export interface UploadResponse {
   message: string;
   chunks_added: number;
+}
+
+export interface BackgroundJob {
+  job_id: string;
+  job_type: "check_pdf" | "check_text" | "check_bulk" | "reference_upload";
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  progress_current: number;
+  progress_total: number;
+  payload_json?: string | null;
+  message?: string | null;
+  error_text?: string | null;
+  result_json?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+  finished_at?: string | null;
+  started_at?: string | null;
+}
+
+export interface JobCreationResponse extends BackgroundJob {
+  queue_position: number;
+  has_running_job_for_user: boolean;
+}
+
+export interface QueuedJobSummary {
+  id: string;
+  filename?: string | null;
+  created_at: string;
+  queue_position: number;
+}
+
+export interface JobSummaryResponse {
+  running_job: BackgroundJob | null;
+  queued_count: number;
+  queued_jobs: QueuedJobSummary[];
 }
 
 // ── User Management ─────────────────────────────────────────────

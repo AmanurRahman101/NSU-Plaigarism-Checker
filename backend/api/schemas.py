@@ -1,22 +1,26 @@
-<<<<<<< HEAD
-from pydantic import BaseModel, field_validator
-=======
 from pydantic import BaseModel, Field, field_validator
->>>>>>> origin/amanur
 from typing import Optional, List
 from datetime import datetime, timezone
 
 
 # ── Auth ──────────────────────────────────────────────────────────
 
-class UserRegister(BaseModel):
+class _NsuIdValidationMixin(BaseModel):
+    @field_validator("nsu_id", check_fields=False)
+    @classmethod
+    def _validate_nsu_id(cls, value: str) -> str:
+        if not value.isdigit() or len(value) != 10:
+            raise ValueError("NSU ID must be exactly 10 digits")
+        return value
+
+class UserRegister(_NsuIdValidationMixin):
     nsu_id: str
     full_name: str
     email: str
     password: str
 
 
-class UserLogin(BaseModel):
+class UserLogin(_NsuIdValidationMixin):
     nsu_id: str
     password: str
 
@@ -104,7 +108,6 @@ class PageResult(BaseModel):
     high_similarity: int
     moderate_similarity: int
     matches: List[SentenceMatch]
-    all_sentences: List[str] = []
 
 
 class PlagiarismReport(BaseModel):
@@ -172,3 +175,44 @@ class CheckHistoryDetail(BaseModel):
 class UploadResponse(BaseModel):
     message: str
     chunks_added: int
+
+
+class BackgroundJobItem(BaseModel):
+    job_id: str
+    job_type: str
+    status: str
+    progress_current: int
+    progress_total: int
+    payload_json: Optional[str] = None
+    message: Optional[str] = None
+    error_text: Optional[str] = None
+    result_json: Optional[str] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+    started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+
+    @field_validator("created_at", "updated_at", "finished_at", "started_at", mode="before")
+    @classmethod
+    def _ensure_dt_utc(cls, v: datetime | None) -> datetime | None:
+        if isinstance(v, datetime) and v.tzinfo is None:
+            return v.replace(tzinfo=timezone.utc)
+        return v
+
+    class Config:
+        from_attributes = True
+
+class QueuedJobSummary(BaseModel):
+    id: str
+    filename: Optional[str] = None
+    created_at: datetime
+    queue_position: int
+
+class JobSummaryResponse(BaseModel):
+    running_job: Optional[BackgroundJobItem] = None
+    queued_count: int
+    queued_jobs: list[QueuedJobSummary]
+
+class JobCreationResponse(BackgroundJobItem):
+    queue_position: int
+    has_running_job_for_user: bool

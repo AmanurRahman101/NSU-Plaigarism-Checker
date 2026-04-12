@@ -20,17 +20,11 @@
   - Terminal 2: `uvicorn api.main:app --reload --host 0.0.0.0 --port 8000`
   - Terminal 3: `npm run dev`
 - Windows convenience scripts:
-<<<<<<< HEAD
-  - `start.bat` to start backend + frontend
-  - `stop.bat` to stop backend + frontend
-  - Keep `ollama serve` running separately.
-=======
   - `start.bat` to start backend + frontend (Ollama must already be running)
   - `stop.bat` to stop backend + frontend (does not stop Ollama)
 - Proxy configuration:
   - Vite proxies `/api` to `http://127.0.0.1:8000` (explicit IPv4 to avoid Windows IPv6 ECONNREFUSED).
   - Override via `VITE_API_PROXY_TARGET` env var if needed.
->>>>>>> origin/amanur
 - Dependency consistency rule:
   - Keep `frontend/package-lock.json` tracked in git.
   - When dependencies are intentionally changed, commit both:
@@ -40,12 +34,23 @@
   - Admin Global and My Private datasets support per-file selection via "Customize".
   - Unselected files remain in ChromaDB; only the similarity search filter excludes them.
 
-<<<<<<< HEAD
-## Testing instructions
+## Background job architecture
 
-- Mirror CI checks from `.github/workflows` if present.
-- Frontend checks (from `frontend`):
-=======
+- All plagiarism checks (single PDF, text, bulk) and reference uploads run as **background threads** via Python `threading`.
+- Job state is persisted in the `background_jobs` SQLite table (`db/models.py` → `BackgroundJob`).
+- Frontend polls `GET /check/jobs/{job_id}` or `GET /references/jobs/{job_id}` every 1.5 s.
+- Jobs survive page navigation and logout/login — the frontend restores active jobs on mount via `/check/jobs/active` and `/references/jobs/active`.
+- **Stale job cleanup**: `_cleanup_stale_jobs()` in `api/main.py` marks any "running"/"queued" jobs as "failed" on server startup, because background threads do not survive a process restart.
+- Check modes: `check_pdf`, `check_text`, `check_bulk` (job_type field).
+- Reference upload mode: `reference_upload`.
+
+### Frontend polling stability
+
+- `startJobPolling` and `loadReportFromHistory` in `CheckPage.tsx` are stabilized with `useRef` to avoid unstable `useCallback` dependency chains that would re-fire the restore effect on every render.
+- The restore-active-job effect runs **once on mount** (`[]` deps) and immediately sets `progressStep` + `loading` from the fetched job to prevent a flash of step 0.
+- The progress timer effect includes `activeCheckJob` in its dependency array so server-driven progress always takes precedence over the local 4-second fallback timer.
+- The same ref-stabilization and mount-only-restore pattern is applied in `MyReferences.tsx` and `AdminPanel.tsx` for upload job polling.
+
 ## Report viewer architecture
 
 - PDF rendering: `react-pdf` v10 with `pdfjs-dist` 5.4.296 (pinned in `package.json`).
@@ -79,7 +84,6 @@
 
 - Mirror CI checks from `.github/workflows` if present.
 - Frontend checks (from `frontend`):  
->>>>>>> origin/amanur
   - `npm run build`
   - `npm run lint` (if configured and in use)
   - `npm test` (if test runner is configured)
@@ -88,9 +92,11 @@
   - Run project tests if present (for example, `pytest`).
 - End-to-end sanity after API changes:
   - Login/register works
-  - Upload reference works
-  - Check flow works (including dataset customization: select specific files per check)
-  - History page loads saved reports
+  - Upload reference works (My References and Admin Panel)
+  - Check flow works for all three modes: Single Checks, Bulk Checks, Text Checks
+  - Dataset customization: select specific files per check
+  - Background job persistence: navigate away during a check, return, and confirm progress resumes
+  - History page loads saved reports (Single Checks, Bulk Checks, Text Checks tabs)
 - Fix errors before commit; do not defer known build/lint failures.
 
 ## PR instructions

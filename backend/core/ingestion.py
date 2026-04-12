@@ -8,6 +8,7 @@ Accepts an owner parameter for multi-tenant metadata tagging.
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from core.embeddings import get_vector_db
+from core.source_paths import normalize_source_path
 
 
 def get_already_processed_files(owner: str | None = None) -> set[str]:
@@ -46,20 +47,11 @@ def ingest_pdf(file_path: str, owner: str, original_filename: str | None = None)
     splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=200)
     chunks = splitter.split_documents(data)
 
-    # Filter out chunks with no meaningful text
-    chunks = [c for c in chunks if c.page_content and c.page_content.strip()]
-
-    if not chunks:
-        raise ValueError(
-            "No extractable text found in the PDF. "
-            "The file may be a scanned image or empty."
-        )
-
     # Attach owner tag to every chunk and preserve the original filename
     for chunk in chunks:
         chunk.metadata["owner"] = owner
         if original_filename:
-            chunk.metadata["source"] = original_filename
+            chunk.metadata["source"] = normalize_source_path(original_filename)
 
     vector_db.add_documents(chunks)
     return len(chunks)
