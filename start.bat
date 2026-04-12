@@ -30,6 +30,17 @@ pause
 exit /b 1
 )
 
+if not exist "%~dp0frontend\node_modules\.bin\vite.cmd" (
+echo [ERROR] Frontend dependencies are incomplete: Vite is missing.
+echo This usually happens after switching branches or installing with --omit=dev.
+echo Run this first:
+echo   cd frontend
+echo   npm ci
+echo.
+pause
+exit /b 1
+)
+
 :: Start Backend
 echo [1/2] Starting Backend (FastAPI on port 8000)...
 start "NSU-Backend" /D "%~dp0backend" cmd /k "call venv\Scripts\activate.bat && uvicorn api.main:app --reload --host 127.0.0.1 --port 8000"

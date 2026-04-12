@@ -17,8 +17,9 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import api from "../api/client";
-import type { CheckHistoryItem, JobSummaryResponse, BackgroundJob } from "../types";
+import type { CheckHistoryItem, JobSummaryResponse } from "../types";
 import { SkeletonStatBar, SkeletonHistoryRow } from "../components/ui/SkeletonCard";
+import { getCheckProgressDocumentLabel } from "../utils/checkJobLabel";
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -276,14 +277,11 @@ export default function Dashboard() {
                         animate={{ rotate: 360 }}
                         transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                       />
-                      <p className="font-semibold text-slate-800 dark:text-zinc-100">
-                        {(() => {
-                           try {
-                             return JSON.parse(jobSummary.running_job.payload_json || "{}").filename || "Check in progress";
-                           } catch {
-                             return "Check in progress";
-                           }
-                        })()}
+                      <p
+                        className="font-semibold text-slate-800 dark:text-zinc-100 truncate"
+                        title={getCheckProgressDocumentLabel(jobSummary.running_job) || "Check in progress"}
+                      >
+                        {getCheckProgressDocumentLabel(jobSummary.running_job) || "Check in progress"}
                       </p>
                     </div>
                     {jobSummary.running_job.started_at && (() => {

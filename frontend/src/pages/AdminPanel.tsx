@@ -17,6 +17,9 @@ import {
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import UploadZone from "../components/upload/UploadZone";
+import type { QueuedUploadItem } from "../components/upload/UploadZone";
+import ReferenceDatasetBrowser from "../components/references/ReferenceDatasetBrowser";
+import { normalizeRefPath } from "../utils/refFileTree";
 import ConfirmModal from "../components/ui/ConfirmModal";
 import { formatFileSize } from "../utils/formatFileSize";
 import type { BackgroundJob, UserInfo } from "../types";
@@ -52,7 +55,7 @@ export default function AdminPanel() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { isCentralAdmin } = useAuth();
   /* ── Reference state ─────────────────────────── */
-  const [files, setFiles] = useState<File[]>([]);
+  const [uploadQueue, setUploadQueue] = useState<QueuedUploadItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [refs, setRefs] = useState<RefFile[]>([]);
   const [refsLoading, setRefsLoading] = useState(true);
@@ -81,7 +84,7 @@ export default function AdminPanel() {
       const { data } = await api.get<RefFile[]>("/references/global");
       setRefs(data);
       // Clean up selection if some files no longer exist
-      const availableNames = new Set(data.map((r: RefFile) => r.filename));
+      const availableNames = new Set(data.map((r: RefFile) => normalizeRefPath(r.filename)));
       setSelectedRefs((prev) => {
         const next = new Set(prev);
         for (const name of next) {
@@ -141,7 +144,7 @@ export default function AdminPanel() {
           const failed = items.filter((i) => i.status === "failed").length;
           if (success) toast.success(`Uploaded ${success} file${success > 1 ? "s" : ""} to global corpus.`);
           if (failed) toast.error(`${failed} file${failed > 1 ? "s" : ""} failed.`);
-          setFiles([]);
+          setUploadQueue([]);
           fetchRefsRef.current();
         } else if (data.status === "failed") {
           toast.error(data.error_text || "Upload failed.");
@@ -183,24 +186,45 @@ export default function AdminPanel() {
   }, [searchParams]);
 
   /* ── Reference upload ────────────────────────── */
-  const existingNames = new Set(refs.map((r) => r.filename));
-  const queuedNames = new Set(files.map((f) => f.name));
+  const existingPaths = Array.from(new Set(refs.map((r) => normalizeRefPath(r.filename))));
+  const existingNestedLeaves = new Set(
+    existingPaths.filter((p) => p.includes("/")).map((p) => p.split("/").pop())
+  );
 
-  const handleAdd = (file: File) => {
-    if (existingNames.has(file.name) || queuedNames.has(file.name)) {
-      if (existingNames.has(file.name)) {
-        toast.error(`"${file.name}" already exists in the global corpus.`);
+  const handleBatchAdd = (items: QueuedUploadItem[]) => {
+    let skipped = 0;
+    const next: QueuedUploadItem[] = [];
+    const seen = new Set(uploadQueue.map((q) => q.logicalPath));
+    const seenNestedLeaves = new Set(
+      Array.from(seen).filter((p) => p.includes("/")).map((p) => p.split("/").pop())
+    );
+
+    for (const it of items) {
+      const key = normalizeRefPath(it.logicalPath);
+      const isRoot = !key.includes("/");
+      const leafMatch =
+        isRoot && (existingNestedLeaves.has(key) || seenNestedLeaves.has(key));
+
+      if (existingPaths.includes(key) || seen.has(key) || leafMatch) {
+        skipped++;
+        continue;
       }
-      return;
+      seen.add(key);
+      if (key.includes("/")) seenNestedLeaves.add(key.split("/").pop()!);
+      next.push({ ...it, logicalPath: key });
     }
-    setFiles((prev) => [...prev, file]);
+    if (skipped) {
+      toast.error(`${skipped} file(s) skipped — already in the corpus or queue.`);
+    }
+    if (next.length) setUploadQueue((prev) => [...prev, ...next]);
   };
 
   const handleUploadAll = async () => {
-    if (files.length === 0) return;
+    if (uploadQueue.length === 0) return;
     setLoading(true);
     const form = new FormData();
-    files.forEach((file) => form.append("files", file));
+    uploadQueue.forEach((q) => form.append("files", q.file));
+    form.append("relative_paths", JSON.stringify(uploadQueue.map((q) => q.logicalPath)));
     form.append("is_admin", "true");
     try {
       const { data } = await api.post<BackgroundJob>("/references/upload-job", form);
@@ -250,21 +274,34 @@ export default function AdminPanel() {
   };
 
   const toggleSelectAll = () => {
-    if (selectedRefs.size === refs.length) {
+    if (selectedRefs.size === refs.length && refs.length > 0) {
       setSelectedRefs(new Set());
     } else {
-      setSelectedRefs(new Set(refs.map((r) => r.filename)));
+      setSelectedRefs(new Set(refs.map((r) => normalizeRefPath(r.filename))));
     }
   };
 
   const toggleSelect = (filename: string) => {
+    const path = normalizeRefPath(filename);
     const next = new Set(selectedRefs);
-    if (next.has(filename)) {
-      next.delete(filename);
+    if (next.has(path)) {
+      next.delete(path);
     } else {
-      next.add(filename);
+      next.add(path);
     }
     setSelectedRefs(next);
+  };
+
+  const toggleSelectFolder = (_folderPath: string, descendantPaths: string[]) => {
+    if (descendantPaths.length === 0) return;
+    setSelectedRefs((prev) => {
+      const next = new Set(prev);
+      const norm = descendantPaths.map((p) => normalizeRefPath(p));
+      const allOn = norm.every((p) => next.has(p));
+      if (allOn) norm.forEach((p) => next.delete(p));
+      else norm.forEach((p) => next.add(p));
+      return next;
+    });
   };
 
   /* ── User promote ────────────────────────────── */
@@ -372,10 +409,11 @@ export default function AdminPanel() {
                   Upload to Global Corpus
                 </h2>
                 <UploadZone
-                  onFile={handleAdd}
-                  label="Drop reference PDFs here, or click to browse"
+                  onBatch={handleBatchAdd}
+                  label="Drop PDFs or a folder of PDFs here, or browse below"
                   multiple
                   showRecentFiles={false}
+                  enableFolderUpload
                 />
                 {activeUploadJob && (activeUploadJob.status === "queued" || activeUploadJob.status === "running") && (
                   <div className="mt-4 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 px-4 py-3 text-sm text-blue-700 dark:text-blue-300">
@@ -385,7 +423,7 @@ export default function AdminPanel() {
 
                 {/* File Queue */}
                 <AnimatePresence>
-                  {files.length > 0 && (
+                  {uploadQueue.length > 0 && (
                     <motion.div
                       initial={{ opacity: 0, height: 0 }}
                       animate={{ opacity: 1, height: "auto" }}
@@ -393,23 +431,26 @@ export default function AdminPanel() {
                       className="mt-4 space-y-2"
                     >
                       <p className="text-sm font-medium text-slate-600 dark:text-zinc-400 mb-2">
-                        Files to upload ({files.length})
+                        Files to upload ({uploadQueue.length})
                       </p>
-                      {files.map((file, index) => (
+                      {uploadQueue.map((item, index) => (
                         <motion.div
-                          key={file.name}
+                          key={item.logicalPath}
                           initial={{ opacity: 0, x: -20 }}
                           animate={{ opacity: 1, x: 0 }}
                           exit={{ opacity: 0, x: 20 }}
                           className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-white/10"
                         >
-                          <div className="flex items-center gap-3">
-                            <FileText className="w-5 h-5 text-slate-400" />
-                            <span className="text-sm text-slate-700 dark:text-zinc-300">{file.name}</span>
-                            <span className="text-xs text-slate-400">({formatFileSize(file.size)})</span>
+                          <div className="flex items-center gap-3 min-w-0">
+                            <FileText className="w-5 h-5 text-slate-400 flex-shrink-0" />
+                            <span className="text-sm text-slate-700 dark:text-zinc-300 truncate" title={item.logicalPath}>
+                              {item.logicalPath}
+                            </span>
+                            <span className="text-xs text-slate-400 flex-shrink-0">({formatFileSize(item.file.size)})</span>
                           </div>
                           <button
-                            onClick={() => setFiles(prev => prev.filter((_, i) => i !== index))}
+                            type="button"
+                            onClick={() => setUploadQueue((prev) => prev.filter((_, i) => i !== index))}
                             className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-colors"
                           >
                             <X className="w-4 h-4" />
@@ -431,7 +472,7 @@ export default function AdminPanel() {
                         ) : (
                           <>
                             <Upload className="w-5 h-5" />
-                            Upload {files.length} file{files.length !== 1 ? "s" : ""}
+                            Upload {uploadQueue.length} file{uploadQueue.length !== 1 ? "s" : ""}
                           </>
                         )}
                       </motion.button>
@@ -502,54 +543,16 @@ export default function AdminPanel() {
                     <p className="text-slate-500 dark:text-zinc-400">No reference papers in the global corpus yet.</p>
                   </div>
                 ) : (
-                  <div className="max-h-[28rem] overflow-y-auto divide-y divide-slate-200 dark:divide-white/10">
-                    {refs.map((ref, index) => (
-                      <motion.div
-                        key={ref.filename}
-                        initial={{ opacity: 0, x: -20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: index * 0.03 }}
-                        className={`flex items-center justify-between p-4 transition-colors group ${selectedRefs.has(ref.filename) ? "bg-purple-50/80 dark:bg-purple-900/12" : "hover:bg-slate-50 dark:hover:bg-zinc-800/50"}`}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <button
-                            type="button"
-                            aria-pressed={selectedRefs.has(ref.filename)}
-                            aria-label={`Select ${ref.filename}`}
-                            onClick={() => toggleSelect(ref.filename)}
-                            className={`selection-toggle selection-toggle--purple shrink-0 ${selectedRefs.has(ref.filename) ? "is-active" : ""}`}
-                          >
-                            <span className="selection-indicator" aria-hidden="true">
-                              <Check className="h-3.5 w-3.5" strokeWidth={3} />
-                            </span>
-                          </button>
-                          <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-900/20 flex items-center justify-center flex-shrink-0">
-                            <FileText className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                          </div>
-                          <div className="min-w-0 pr-4">
-                            <p className="text-sm font-medium text-slate-700 dark:text-zinc-300 truncate" title={ref.filename}>
-                              {ref.filename}
-                            </p>
-                            <p className="text-xs text-slate-500">{ref.chunks} chunks</p>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => setConfirmTarget(ref.filename)}
-                          disabled={deleting === ref.filename}
-                          className="p-2 shrink-0 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-all disabled:opacity-50"
-                        >
-                          {deleting === ref.filename ? (
-                            <motion.div
-                              className="w-5 h-5 border-2 border-red-500/30 border-t-red-500 rounded-full"
-                              animate={{ rotate: 360 }}
-                              transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                            />
-                          ) : (
-                            <Trash2 className="w-5 h-5" />
-                          )}
-                        </button>
-                      </motion.div>
-                    ))}
+                  <div className="p-4 sm:p-6 max-h-[28rem] overflow-y-auto">
+                    <ReferenceDatasetBrowser
+                      refs={refs}
+                      accent="purple"
+                      selectedRefs={selectedRefs}
+                      onToggleSelect={toggleSelect}
+                      onToggleSelectFolder={toggleSelectFolder}
+                      onRequestDelete={(path) => setConfirmTarget(path)}
+                      deleting={deleting}
+                    />
                   </div>
                 )}
               </motion.div>

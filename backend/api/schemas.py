@@ -183,6 +183,7 @@ class BackgroundJobItem(BaseModel):
     status: str
     progress_current: int
     progress_total: int
+    payload_json: Optional[str] = None
     message: Optional[str] = None
     error_text: Optional[str] = None
     result_json: Optional[str] = None

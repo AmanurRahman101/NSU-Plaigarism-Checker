@@ -158,7 +158,6 @@ function PageHighlights({
   const pageShellRef = useRef<HTMLDivElement | null>(null);
   const [highlightRects, setHighlightRects] = useState<HighlightRect[]>([]);
   const [badges, setBadges] = useState<BadgePosition[]>([]);
-  const [pageWidth, setPageWidth] = useState<number | undefined>(undefined);
 
   const pageRef = useRef(page);
   pageRef.current = page;
@@ -174,8 +173,6 @@ function PageHighlights({
       setBadges([]);
       return;
     }
-
-    setPageWidth(pageSurface.offsetWidth);
 
     const surfaceW = pageSurface.offsetWidth;
     const surfaceH = pageSurface.offsetHeight;

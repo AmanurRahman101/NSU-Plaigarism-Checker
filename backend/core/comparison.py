@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from langchain_community.document_loaders import PyPDFLoader
 from core.embeddings import get_vector_db, get_llm
+from core.source_paths import display_source_file, normalize_source_path
 
 
 SOURCE_COLOR_PALETTE = [
@@ -138,21 +139,34 @@ def build_chroma_filter(
     the dataset" — nothing is deleted, just filtered at query time.
     """
     parts: list[dict] = []
+    normalized_admin_files = [
+        normalize_source_path(path)
+        for path in (admin_file_list or [])
+        if isinstance(path, str) and path.strip()
+    ]
+    normalized_private_files = [
+        normalize_source_path(path)
+        for path in (private_file_list or [])
+        if isinstance(path, str) and path.strip()
+    ]
+
+    normalized_admin_files = [path for path in normalized_admin_files if path != "Unknown"]
+    normalized_private_files = [path for path in normalized_private_files if path != "Unknown"]
 
     if check_admin:
         owner_filter: dict[str, Any] = {"owner": "admin"}
-        if admin_file_list:
+        if normalized_admin_files:
             parts.append(
-                {"$and": [owner_filter, {"source": {"$in": admin_file_list}}]}
+                {"$and": [owner_filter, {"source": {"$in": normalized_admin_files}}]}
             )
         else:
             parts.append(owner_filter)
 
     if check_private:
         owner_filter = {"owner": f"user_{user_id}"}
-        if private_file_list:
+        if normalized_private_files:
             parts.append(
-                {"$and": [owner_filter, {"source": {"$in": private_file_list}}]}
+                {"$and": [owner_filter, {"source": {"$in": normalized_private_files}}]}
             )
         else:
             parts.append(owner_filter)
@@ -226,7 +240,7 @@ def _compare_sentences(
         chunks_by_source: dict[str, list[str]] = {}
         for doc, _score in results:
             owner = str(doc.metadata.get("owner", "unknown"))
-            source_file = os.path.basename(str(doc.metadata.get("source", "Unknown")))
+            source_file = display_source_file(str(doc.metadata.get("source", "Unknown")))
             sid = _source_key(owner, source_file)
             chunks_by_source.setdefault(sid, []).append(doc.page_content)
 
@@ -247,7 +261,7 @@ def _compare_sentences(
             similarity, label = get_similarity_label(score)
 
             owner = str(doc.metadata.get("owner", "unknown"))
-            source_file = os.path.basename(str(doc.metadata.get("source", "Unknown")))
+            source_file = display_source_file(str(doc.metadata.get("source", "Unknown")))
             source_id = _source_key(owner, source_file)
             combined_source_text = _concat_cache.get(source_id, "")
             matched_words, total_words, coverage_percent = _matched_word_stats(
@@ -544,7 +558,7 @@ def run_plagiarism_check(
                     "source_number": registry["source_number"],
                     "source_color": registry["source_color"],
                     "source_dataset": m["source_dataset"],
-                    "source_file": os.path.basename(str(m["source_file"])),
+                    "source_file": display_source_file(str(m["source_file"])),
                     "source_page": m["source_page"],
                     "similarity": m["similarity"],
                     "label": m["label"],
@@ -766,7 +780,7 @@ def run_text_plagiarism_check(
                 "source_number": registry["source_number"],
                 "source_color": registry["source_color"],
                 "source_dataset": m["source_dataset"],
-                "source_file": os.path.basename(str(m["source_file"])),
+                "source_file": display_source_file(str(m["source_file"])),
                 "source_page": m["source_page"],
                 "similarity": m["similarity"],
                 "label": m["label"],
