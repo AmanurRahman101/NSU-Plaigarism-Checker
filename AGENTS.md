@@ -17,7 +17,7 @@
   - `npm ci` for reproducible installs
 - Run services consistently:
   - Terminal 1: `ollama serve`
-  - Terminal 2: `uvicorn api.main:app --reload --host 0.0.0.0 --port 8000`
+  - Terminal 2: `uvicorn api.main:app --reload --host 127.0.0.1 --port 8000`
   - Terminal 3: `npm run dev`
 - Windows convenience scripts:
   - `start.bat` to start backend + frontend (Ollama must already be running)
@@ -36,20 +36,23 @@
 
 ## Background job architecture
 
-- All plagiarism checks (single PDF, text, bulk) and reference uploads run as **background threads** via Python `threading`.
 - Job state is persisted in the `background_jobs` SQLite table (`db/models.py` → `BackgroundJob`).
-- Frontend polls `GET /check/jobs/{job_id}` or `GET /references/jobs/{job_id}` every 1.5 s.
-- Jobs survive page navigation and logout/login — the frontend restores active jobs on mount via `/check/jobs/active` and `/references/jobs/active`.
-- **Stale job cleanup**: `_cleanup_stale_jobs()` in `api/main.py` marks any "running"/"queued" jobs as "failed" on server startup, because background threads do not survive a process restart.
-- Check modes: `check_pdf`, `check_text`, `check_bulk` (job_type field).
-- Reference upload mode: `reference_upload`.
+- Check jobs (`check_pdf`, `check_text`, `check_bulk`) are created as `queued` jobs first.
+- A dispatcher thread (`core/dispatcher.py`) scans queued check jobs every 2 seconds and starts at most one running check per user.
+- Check job creation responses include `queue_position` and `has_running_job_for_user` for immediate queue feedback in the UI.
+- Check queue summary endpoint: `GET /check/jobs/summary`.
+- `GET /check/jobs/active` returns the newest check job for restore (queued/running, or recent within 24h), not the full queue.
+- Reference uploads (`reference_upload`) run in background threads from `POST /references/upload-job` and are polled via `GET /references/jobs/{job_id}`.
+- Frontend polls job status endpoints every 1.5 s for live progress updates.
+- **Stale job cleanup**: `_cleanup_stale_jobs()` in `api/main.py` marks any "running"/"queued" jobs as "failed" on server startup, because worker threads do not survive a process restart.
 
 ### Frontend polling stability
 
+- `CheckPage.tsx` polls `GET /check/jobs/summary` every 3 seconds while queued/running check jobs exist.
 - `startJobPolling` and `loadReportFromHistory` in `CheckPage.tsx` are stabilized with `useRef` to avoid unstable `useCallback` dependency chains that would re-fire the restore effect on every render.
 - The restore-active-job effect runs **once on mount** (`[]` deps) and immediately sets `progressStep` + `loading` from the fetched job to prevent a flash of step 0.
 - The progress timer effect includes `activeCheckJob` in its dependency array so server-driven progress always takes precedence over the local 4-second fallback timer.
-- The same ref-stabilization and mount-only-restore pattern is applied in `MyReferences.tsx` and `AdminPanel.tsx` for upload job polling.
+- The same ref-stabilization and mount-only-restore pattern is applied in `MyReferences.tsx` and `AdminPanel.tsx` for upload job polling (`GET /references/jobs/active` + 1.5 s status polling).
 
 ## Report viewer architecture
 
@@ -74,10 +77,14 @@
 ## Comparison engine
 
 - ChromaDB uses **cosine** distance (`collection_metadata={"hnsw:space": "cosine"}` in `embeddings.py`).
-- Similarity formula: `(1 - cosine_distance) * 100` → accurate percentage (0–100%).
 - Ingestion: 500-char chunks with 200-char overlap (`ingestion.py`).
 - Comparison: k=10 nearest neighbours per sentence; exact-match fallback concatenates retrieved chunks per source to catch sentences spanning chunk boundaries.
-- Thresholds: DIRECT_COPY (≥90%), HIGH_SIMILARITY (70–89%), MODERATE (50–69%), LOW (30–49%), filtered below 30%.
+- Similarity display per match uses `(1 - cosine_distance) * 100`.
+- Textual evidence requires exact contiguous phrase runs (minimum 8 matched words).
+- Common short text suppression: exact matches are ignored when the same short sentence appears in 3+ sources.
+- If textual evidence is weak/absent, semantic matches below 85% are discarded; 85%+ is labeled `PARAPHRASED`.
+- Standard similarity labels still apply for evidence-backed matches: DIRECT_COPY (≥90%), HIGH_SIMILARITY (70–89%), MODERATE (50–69%), LOW (30–49%), filtered below 30%.
+- Overall plagiarism percent is coverage-based: matched words / total words × 100.
 - Reset utility: `backend/reset_chroma.py` — clears ChromaDB; run after changing distance metric or chunk settings. All references must be re-uploaded afterward.
 
 ## Testing instructions
