@@ -311,6 +311,12 @@ From `backend/requirements.txt`:
 - `GET /`
 - `GET /api/health`
 
+## Hosting & Campus Deployment
+
+This project uses **Cloudflare Tunnels** and **Zero Trust Access Policies** to securely expose the application to the NSU Campus Network without exposing local ports or modifying router firewalls.
+
+For full architectural details, setup instructions from scratch, and IP firewalling procedures, please read the master runbook: **[SETUP.md](SETUP.md)**.
+
 ## Local data locations
 
 - SQLite DB: `backend/data/nsu_plagiarism.db`

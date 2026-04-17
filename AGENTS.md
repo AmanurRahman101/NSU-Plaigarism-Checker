@@ -25,6 +25,8 @@
 - Proxy configuration:
   - Vite proxies `/api` to `http://127.0.0.1:8000` (explicit IPv4 to avoid Windows IPv6 ECONNREFUSED).
   - Override via `VITE_API_PROXY_TARGET` env var if needed.
+- Network & Public Hosting:
+  - See `SETUP.md` for complete NSU PC deployment, Cloudflare Tunnel, and Zero Trust policies. When deploying, do NOT attempt to open router ports.
 - Dependency consistency rule:
   - Keep `frontend/package-lock.json` tracked in git.
   - When dependencies are intentionally changed, commit both:

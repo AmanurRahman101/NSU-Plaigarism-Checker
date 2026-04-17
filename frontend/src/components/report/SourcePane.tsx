@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import type { PlagiarismReport, SentenceMatch } from "../../types";
 import SourceCard from "./SourceCard";
@@ -78,9 +78,24 @@ export default function SourcePane({
     return () => clearTimeout(timer);
   }, [activeMatch, viewMode]);
 
-  const handleBackToOverview = () => {
+  const handleBackToOverview = useCallback(() => {
     setViewMode("overview");
-  };
+    // Clear source selection so PdfDocumentPane shows all pages again (not only pages with that source).
+    onSelectSource(null);
+  }, [onSelectSource]);
+
+  useEffect(() => {
+    if (viewMode !== "breakdown") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Backspace" && e.key !== "Escape") return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=true]")) return;
+      e.preventDefault();
+      handleBackToOverview();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [viewMode, handleBackToOverview]);
 
   const selectedSource = useMemo(() => {
     if (!selectedSourceId) return null;

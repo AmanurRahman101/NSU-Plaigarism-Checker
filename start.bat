@@ -42,12 +42,16 @@ exit /b 1
 )
 
 :: Start Backend
-echo [1/2] Starting Backend (FastAPI on port 8000)...
+echo [1/3] Starting Backend (FastAPI on port 8000)...
 start "NSU-Backend" /D "%~dp0backend" cmd /k "call venv\Scripts\activate.bat && uvicorn api.main:app --reload --host 127.0.0.1 --port 8000"
 
 :: Start Frontend
-echo [2/2] Starting Frontend (Vite on port 5173)...
+echo [2/3] Starting Frontend (Vite on port 5173)...
 start "NSU-Frontend" /D "%~dp0frontend" cmd /k "npm run dev"
+
+:: Start Tunnel
+echo [3/3] Starting Cloudflare Tunnel (nsu-tunnel)...
+start "NSU-Tunnel" /D "%~dp0" cmd /k "cloudflared tunnel run nsu-tunnel"
 
 echo.
 echo ============================================
@@ -55,6 +59,7 @@ echo   Both servers are starting in new windows.
 echo   Backend API : http://127.0.0.1:8000
 echo   Backend docs: http://127.0.0.1:8000/docs
 echo   Frontend    : http://localhost:5173
+echo   Public URL  : https://nsu-plagiarism-checker.me
 echo ============================================
 echo.
 echo You can close this window.
