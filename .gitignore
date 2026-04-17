@@ -3,3 +3,13 @@ __pycache__/
 venv/
 node_modules/
 
+# Backend runtime/generated data
+backend/data/check_reports/
+backend/data/chroma_db/
+backend/data/uploads/
+backend/data/nsu_plagiarism.db-shm
+backend/data/nsu_plagiarism.db-wal
+
+# Frontend build output
+frontend/dist/
+
