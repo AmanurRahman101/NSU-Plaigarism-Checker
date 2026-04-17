@@ -202,19 +202,26 @@ export default function AdminPanel() {
     for (const it of items) {
       const key = normalizeRefPath(it.logicalPath);
       const isRoot = !key.includes("/");
-      const leafMatch =
-        isRoot && (existingNestedLeaves.has(key) || seenNestedLeaves.has(key));
+      
+      const leafMatchInQueue =
+        isRoot && seenNestedLeaves.has(key);
 
-      if (existingPaths.includes(key) || seen.has(key) || leafMatch) {
+      if (seen.has(key) || leafMatchInQueue) {
         skipped++;
         continue;
       }
+
+      const leafMatchDb = isRoot && existingNestedLeaves.has(key);
+      if (existingPaths.includes(key) || leafMatchDb) {
+        toast(`File "${key}" exists and will be replaced.`, { icon: "🔄" });
+      }
+
       seen.add(key);
       if (key.includes("/")) seenNestedLeaves.add(key.split("/").pop()!);
       next.push({ ...it, logicalPath: key });
     }
     if (skipped) {
-      toast.error(`${skipped} file(s) skipped — already in the corpus or queue.`);
+      toast.error(`${skipped} file(s) skipped — already in the queue.`);
     }
     if (next.length) setUploadQueue((prev) => [...prev, ...next]);
   };
