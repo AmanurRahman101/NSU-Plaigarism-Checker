@@ -50,4 +50,5 @@ class BackgroundJob(Base):
     error_text = Column(Text, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    started_at = Column(DateTime, nullable=True)
     finished_at = Column(DateTime, nullable=True)

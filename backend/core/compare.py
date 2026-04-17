@@ -1,7 +1,7 @@
 import os
 import re
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_ollama import OllamaLLM, OllamaEmbeddings
+from langchain_ollama import OllamaEmbeddings
 from langchain_chroma import Chroma
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -12,7 +12,6 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 DB_DIR = "../data/chroma_db"
 TEST_DIR = "../data/test_zone"
 
-llm = OllamaLLM(model="llama3.2:3b")
 embeddings = OllamaEmbeddings(model="nomic-embed-text")
 vector_db = Chroma(persist_directory=DB_DIR, embedding_function=embeddings)
 
@@ -79,28 +78,6 @@ def print_match_details(match, index):
     print(f"      └─────────────────────────")
 
 
-def ai_extract_similar_phrases(test_text, source_text):
-    """Use AI to extract specific similar phrases between two texts."""
-    prompt = f"""You are a plagiarism detection assistant. Compare these two text segments carefully.
-
-TEXT A (Source Document):
-\"{source_text[:600]}\"
-
-TEXT B (Document Being Checked):
-\"{test_text[:600]}\"
-
-Instructions:
-1. List ONLY the specific sentences or phrases from Text B that are similar to Text A.
-2. For each match, show the original from Text A and the similar version from Text B.
-3. If no significant similarities exist, say "No significant matches found."
-
-Format each match as:
-- Source: "[exact phrase from Text A]"
-  Match:  "[similar phrase from Text B]"
-  Type: [Direct Copy / Paraphrased / Similar Idea]
-"""
-    return llm.invoke(prompt)
-
 
 def run_plagiarism_check(test_file):
     """Run a comprehensive plagiarism check on a test document."""
@@ -160,18 +137,6 @@ def run_plagiarism_check(test_file):
 
             for idx, match in enumerate(matches_sorted, 1):
                 print_match_details(match, idx)
-
-            # Use AI for detailed phrase extraction on the most similar match
-            top_match = matches_sorted[0]
-            if top_match["similarity"] >= 50:
-                print(f"\n  ── AI Detailed Analysis (Top Match) ──")
-                ai_analysis = ai_extract_similar_phrases(
-                    top_match["test_sentence"],
-                    top_match["source_text"]
-                )
-                # Indent the AI output
-                for line in ai_analysis.strip().split("\n"):
-                    print(f"      {line}")
 
     # ============================================================
     # SUMMARY REPORT

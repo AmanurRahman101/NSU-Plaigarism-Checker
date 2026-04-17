@@ -1,20 +1,20 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { FileSearch, AlertCircle, CheckCircle2, Sparkles, ArrowRight, FileText, Shield, Layers, X, Trash2, Type } from "lucide-react";
 import api from "../api/client";
-import type { BackgroundJob, CheckHistoryDetail, PlagiarismReport, RefFile } from "../types";
+import type { BackgroundJob, CheckHistoryDetail, PlagiarismReport, RefFile, JobCreationResponse, JobSummaryResponse } from "../types";
 import UploadZone from "../components/upload/UploadZone";
 import DatasetToggles from "../components/upload/DatasetToggles";
 import ReportViewer from "../components/report/ReportViewer";
 import { normalizeReportPayload } from "../utils/reportNormalizer";
+import { getBulkFileNamesFromPayload, getCheckProgressDocumentLabel } from "../utils/checkJobLabel";
 
 const PROGRESS_STEPS = [
   { icon: FileText, label: "Uploading document..." },
   { icon: FileSearch, label: "Extracting text from PDF..." },
   { icon: Sparkles, label: "Analyzing pages and sentences..." },
   { icon: Shield, label: "Querying vector database..." },
-  { icon: Sparkles, label: "Generating AI explanations..." },
   { icon: CheckCircle2, label: "Compiling final report..." },
 ];
 
@@ -159,6 +159,7 @@ export default function CheckPage() {
   const [bulkCurrentIndex, setBulkCurrentIndex] = useState(-1);
   const [selectedBulkResult, setSelectedBulkResult] = useState<number | null>(null);
   const [activeCheckJob, setActiveCheckJob] = useState<BackgroundJob | null>(null);
+  const [jobSummary, setJobSummary] = useState<JobSummaryResponse | null>(null);
   const bulkAbortRef = useRef(false);
   const bulkRequestControllerRef = useRef<AbortController | null>(null);
 
@@ -224,6 +225,44 @@ export default function CheckPage() {
 
   const loadReportRef = useRef(loadReportFromHistory);
   loadReportRef.current = loadReportFromHistory;
+
+  useEffect(() => {
+    let timeoutId: number;
+    let isMounted = true;
+
+    const fetchSummary = async () => {
+      try {
+        const { data } = await api.get<JobSummaryResponse>("/check/jobs/summary");
+        if (isMounted) {
+          setJobSummary(data);
+          
+          if (data.running_job || data.queued_count > 0) {
+            timeoutId = window.setTimeout(fetchSummary, 3000);
+          }
+        }
+      } catch (err) {
+        // Handle error silently
+      }
+    };
+    
+    fetchSummary();
+
+    return () => {
+      isMounted = false;
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, []);
+
+  const handleCancelJob = async (jobId: string) => {
+    try {
+      await api.post(`/check/jobs/${jobId}/cancel`);
+      // Update immediately
+      const { data } = await api.get<JobSummaryResponse>("/check/jobs/summary");
+      setJobSummary(data);
+    } catch (e) {
+      // Ignored
+    }
+  };
 
   const startJobPolling = useCallback((jobId: string, checkMode: CheckMode) => {
     const poll = async () => {
@@ -313,6 +352,10 @@ export default function CheckPage() {
         setMode(inferredMode);
         setLoading(newest.job_type !== "check_bulk");
         setBulkProcessing(newest.job_type === "check_bulk");
+        if (newest.job_type === "check_bulk") {
+          const activeBulk = newest.status === "queued" || newest.status === "running";
+          setBulkCurrentIndex(activeBulk ? newest.progress_current : -1);
+        }
         startJobPollingRef.current(newest.job_id, inferredMode);
       } catch {
         // ignore
@@ -395,10 +438,14 @@ export default function CheckPage() {
     form.append("check_mode", "single");
 
     try {
-      const { data } = await api.post<BackgroundJob>("/check/jobs/pdf", form);
-      setActiveCheckJob(data);
-      startJobPolling(data.job_id, "single");
-      toast("PDF check is running in background.");
+      const { data } = await api.post<JobCreationResponse>("/check/jobs/pdf", form);
+      if (data.has_running_job_for_user) {
+        toast(`Added to queue at position ${data.queue_position}.`);
+      } else {
+        setActiveCheckJob(data);
+        startJobPolling(data.job_id, "single");
+        toast("PDF check is running in background.");
+      }
     } catch (err: unknown) {
       interface AxiosErr {
         response?: { data?: { detail?: string } };
@@ -449,10 +496,14 @@ export default function CheckPage() {
     form.append("check_mode", "text");
 
     try {
-      const { data } = await api.post<BackgroundJob>("/check/jobs/text", form);
-      setActiveCheckJob(data);
-      startJobPolling(data.job_id, "text");
-      toast("Text check is running in background.");
+      const { data } = await api.post<JobCreationResponse>("/check/jobs/text", form);
+      if (data.has_running_job_for_user) {
+        toast(`Added to queue at position ${data.queue_position}.`);
+      } else {
+        setActiveCheckJob(data);
+        startJobPolling(data.job_id, "text");
+        toast("Text check is running in background.");
+      }
     } catch (err: unknown) {
       interface AxiosErr {
         response?: { data?: { detail?: string } };
@@ -523,10 +574,14 @@ export default function CheckPage() {
     form.append("private_files", JSON.stringify(privateFilesToSend));
 
     try {
-      const { data } = await api.post<BackgroundJob>("/check/jobs/bulk", form);
-      setActiveCheckJob(data);
-      startJobPolling(data.job_id, "bulk");
-      toast("Bulk check is running in background.");
+      const { data } = await api.post<JobCreationResponse>("/check/jobs/bulk", form);
+      if (data.has_running_job_for_user) {
+        toast(`Added to queue at position ${data.queue_position}.`);
+      } else {
+        setActiveCheckJob(data);
+        startJobPolling(data.job_id, "bulk");
+        toast("Bulk check is running in background.");
+      }
     } catch (err: unknown) {
       interface AxiosErr {
         response?: { data?: { detail?: string } };
@@ -583,6 +638,53 @@ export default function CheckPage() {
   // Determine if any report is showing (single or bulk)
   const hasReport = report !== null;
   const hasPdfReport = hasReport && mode !== "text";
+
+  // True when OUR OWN job is actively queued or running.
+  const isOwnJobActive = activeCheckJob != null
+    && (activeCheckJob.status === "running" || activeCheckJob.status === "queued");
+
+  // True when there IS a running job for this user (from `/check/jobs/summary`)
+  // but it is NOT the one we just submitted — meaning we should offer "Add to Queue".
+  const hasOtherRunningJob = !!jobSummary?.running_job
+    && (!activeCheckJob || jobSummary.running_job.job_id !== activeCheckJob.job_id);
+
+  const bulkNamesFromJob = useMemo(
+    () => getBulkFileNamesFromPayload(activeCheckJob?.payload_json),
+    [activeCheckJob?.payload_json]
+  );
+  const bulkFileCount = useMemo(() => {
+    if (bulkFiles.length > 0) return bulkFiles.length;
+    if (bulkNamesFromJob.length > 0) return bulkNamesFromJob.length;
+    if (activeCheckJob?.job_type === "check_bulk" && activeCheckJob.progress_total > 0) {
+      return activeCheckJob.progress_total;
+    }
+    return 0;
+  }, [bulkFiles.length, bulkNamesFromJob.length, activeCheckJob?.job_type, activeCheckJob?.progress_total]);
+
+  const bulkButtonTotal = bulkFiles.length > 0 ? bulkFiles.length : Math.max(bulkFileCount, 1);
+
+  const bulkCurrentFileLabel = useMemo(() => {
+    if (bulkFiles[bulkCurrentIndex]?.name) return bulkFiles[bulkCurrentIndex].name;
+    if (bulkNamesFromJob.length > 0 && bulkCurrentIndex >= 0 && bulkCurrentIndex < bulkNamesFromJob.length) {
+      return bulkNamesFromJob[bulkCurrentIndex];
+    }
+    return getCheckProgressDocumentLabel(activeCheckJob) ?? "";
+  }, [bulkFiles, bulkCurrentIndex, bulkNamesFromJob, activeCheckJob]);
+
+  const singleOrTextProgressLabel = useMemo(() => {
+    if (mode === "bulk" || !loading) return null;
+    if (mode === "single") {
+      const n = file?.name?.trim();
+      return n || getCheckProgressDocumentLabel(activeCheckJob);
+    }
+    const trimmed = textInput.trim();
+    if (trimmed) {
+      const firstLine = (trimmed.split(/\r?\n/).find((l) => l.trim()) ?? trimmed).trim();
+      const snippet = firstLine.slice(0, 96);
+      return firstLine.length > 96 ? `${snippet}…` : snippet;
+    }
+    return getCheckProgressDocumentLabel(activeCheckJob);
+  }, [mode, loading, file, textInput, activeCheckJob]);
 
   return (
     <div className={`mx-auto px-4 sm:px-6 lg:px-8 py-8 ${hasPdfReport ? 'max-w-[100rem]' : 'max-w-6xl'}`}>
@@ -879,49 +981,73 @@ export default function CheckPage() {
 
           {/* ── Action Button ─────────────────────────────────────── */}
           {mode === "single" && (
-            <motion.button
-              onClick={handleCheck}
-              disabled={!file || loading}
-              className="mt-6 hidden sm:flex w-full py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-lg shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed items-center justify-center gap-2 transition-all"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-            >
-              {loading ? (
-                <>
-                  <motion.div
-                    className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
-                    animate={{ rotate: 360 }}
-                    transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                  />
-                  Analyzing...
-                </>
-              ) : (
-                <>
-                  <FileSearch className="w-5 h-5" />
-                  Run Plagiarism Check
-                  <ArrowRight className="w-5 h-5" />
-                </>
-              )}
-            </motion.button>
-          )}
-
-          {mode === "bulk" && (
             <div className="mt-6 hidden sm:flex gap-3">
               <motion.button
-                onClick={handleBulkCheck}
-                disabled={bulkFiles.length < MIN_BULK_FILES || bulkProcessing}
+                onClick={handleCheck}
+                disabled={!file || isOwnJobActive}
                 className="flex-1 py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-lg shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all"
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
               >
-                {bulkProcessing ? (
+                {isOwnJobActive ? (
                   <>
                     <motion.div
                       className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
                       animate={{ rotate: 360 }}
                       transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                     />
-                    Processing {bulkCurrentIndex + 1}/{bulkFiles.length}...
+                    Analyzing...
+                  </>
+                ) : hasOtherRunningJob ? (
+                  <>
+                    <Layers className="w-5 h-5" />
+                    {jobSummary!.queued_count > 0 ? `Add to Queue (${jobSummary!.queued_count} waiting)` : "Add to Queue"}
+                    <ArrowRight className="w-5 h-5" />
+                  </>
+                ) : (
+                  <>
+                    <FileSearch className="w-5 h-5" />
+                    Run Plagiarism Check
+                    <ArrowRight className="w-5 h-5" />
+                  </>
+                )}
+              </motion.button>
+              {isOwnJobActive && mode === "single" && (
+                <motion.button
+                  onClick={() => { if (activeCheckJob) { api.post(`/check/jobs/${activeCheckJob.job_id}/cancel`).catch(() => {}); } }}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="py-4 px-6 rounded-xl bg-red-500 hover:bg-red-600 text-white font-semibold shadow-lg flex items-center justify-center gap-2 transition-all"
+                >
+                  Stop
+                </motion.button>
+              )}
+            </div>
+          )}
+
+          {mode === "bulk" && (
+            <div className="mt-6 hidden sm:flex gap-3">
+              <motion.button
+                onClick={handleBulkCheck}
+                disabled={bulkFiles.length < MIN_BULK_FILES || isOwnJobActive}
+                className="flex-1 py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-lg shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                {isOwnJobActive && bulkProcessing ? (
+                  <>
+                    <motion.div
+                      className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                    />
+                    Processing {bulkCurrentIndex + 1}/{bulkButtonTotal}...
+                  </>
+                ) : hasOtherRunningJob ? (
+                  <>
+                    <Layers className="w-5 h-5" />
+                    {jobSummary!.queued_count > 0 ? `Add to Queue (${jobSummary!.queued_count} waiting)` : "Add to Queue"}
+                    <ArrowRight className="w-5 h-5" />
                   </>
                 ) : (
                   <>
@@ -931,7 +1057,7 @@ export default function CheckPage() {
                   </>
                 )}
               </motion.button>
-              {bulkProcessing && (
+              {isOwnJobActive && bulkProcessing && (
                 <motion.button
                   onClick={stopBulkCheck}
                   initial={{ opacity: 0, scale: 0.9 }}
@@ -945,30 +1071,48 @@ export default function CheckPage() {
           )}
 
           {mode === "text" && (
-            <motion.button
-              onClick={handleTextCheck}
-              disabled={textInput.trim().length === 0 || textInput.length > MAX_TEXT_LENGTH || loading}
-              className="mt-6 hidden sm:flex w-full py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-lg shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed items-center justify-center gap-2 transition-all"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-            >
-              {loading ? (
-                <>
-                  <motion.div
-                    className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
-                    animate={{ rotate: 360 }}
-                    transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                  />
-                  Analyzing...
-                </>
-              ) : (
-                <>
-                  <Type className="w-5 h-5" />
-                  Check Text for Plagiarism
-                  <ArrowRight className="w-5 h-5" />
-                </>
+            <div className="mt-6 hidden sm:flex gap-3">
+              <motion.button
+                onClick={handleTextCheck}
+                disabled={textInput.trim().length === 0 || textInput.length > MAX_TEXT_LENGTH || isOwnJobActive}
+                className="flex-1 py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-lg shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                {isOwnJobActive ? (
+                  <>
+                    <motion.div
+                      className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                    />
+                    Analyzing...
+                  </>
+                ) : hasOtherRunningJob ? (
+                  <>
+                    <Layers className="w-5 h-5" />
+                    {jobSummary!.queued_count > 0 ? `Add to Queue (${jobSummary!.queued_count} waiting)` : "Add to Queue"}
+                    <ArrowRight className="w-5 h-5" />
+                  </>
+                ) : (
+                  <>
+                    <Type className="w-5 h-5" />
+                    Check Text for Plagiarism
+                    <ArrowRight className="w-5 h-5" />
+                  </>
+                )}
+              </motion.button>
+              {isOwnJobActive && mode === "text" && (
+                <motion.button
+                  onClick={() => { if (activeCheckJob) { api.post(`/check/jobs/${activeCheckJob.job_id}/cancel`).catch(() => {}); } }}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="py-4 px-6 rounded-xl bg-red-500 hover:bg-red-600 text-white font-semibold shadow-lg flex items-center justify-center gap-2 transition-all"
+                >
+                  Stop
+                </motion.button>
               )}
-            </motion.button>
+            </div>
           )}
         </motion.div>
 
@@ -979,44 +1123,98 @@ export default function CheckPage() {
           className="sm:hidden fixed bottom-4 left-4 right-4 z-30"
         >
           {mode === "single" && (
-            <motion.button
-              onClick={handleCheck}
-              disabled={!file || loading}
-              className="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 text-white font-semibold shadow-xl shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              whileTap={{ scale: 0.98 }}
-            >
-              {loading ? "Analyzing..." : "Run Plagiarism Check"}
-            </motion.button>
-          )}
-
-          {mode === "bulk" && (
             <div className="flex gap-2">
               <motion.button
-                onClick={bulkProcessing ? stopBulkCheck : handleBulkCheck}
-                disabled={bulkFiles.length < MIN_BULK_FILES && !bulkProcessing}
+                onClick={isOwnJobActive ? () => { if (activeCheckJob) api.post(`/check/jobs/${activeCheckJob.job_id}/cancel`).catch(() => {}); } : handleCheck}
+                disabled={!file && !isOwnJobActive}
                 className={`flex-1 py-4 px-6 rounded-xl text-white font-semibold shadow-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${
-                  bulkProcessing
+                  isOwnJobActive
                     ? "bg-red-500 shadow-red-500/25"
                     : "bg-gradient-to-r from-blue-600 to-blue-700 shadow-blue-500/25"
                 }`}
                 whileTap={{ scale: 0.98 }}
               >
-                {bulkProcessing ? `Stop (${bulkCurrentIndex + 1}/${bulkFiles.length})` : `Run Bulk (${bulkFiles.length})`}
+                {isOwnJobActive ? "Stop" : hasOtherRunningJob ? (jobSummary!.queued_count > 0 ? `Add to Queue (${jobSummary!.queued_count} waiting)` : "Add to Queue") : "Run Plagiarism Check"}
+              </motion.button>
+            </div>
+          )}
+
+          {mode === "bulk" && (
+            <div className="flex gap-2">
+              <motion.button
+                onClick={(isOwnJobActive && bulkProcessing) ? stopBulkCheck : handleBulkCheck}
+                disabled={bulkFiles.length < MIN_BULK_FILES && !(isOwnJobActive && bulkProcessing)}
+                className={`flex-1 py-4 px-6 rounded-xl text-white font-semibold shadow-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${
+                  (isOwnJobActive && bulkProcessing)
+                    ? "bg-red-500 shadow-red-500/25"
+                    : "bg-gradient-to-r from-blue-600 to-blue-700 shadow-blue-500/25"
+                }`}
+                whileTap={{ scale: 0.98 }}
+              >
+                {(isOwnJobActive && bulkProcessing) ? `Stop (${bulkCurrentIndex + 1}/${bulkButtonTotal})` : hasOtherRunningJob ? (jobSummary!.queued_count > 0 ? `Add to Queue (${jobSummary!.queued_count} waiting)` : "Add to Queue") : `Run Bulk (${bulkFiles.length})`}
               </motion.button>
             </div>
           )}
 
           {mode === "text" && (
-            <motion.button
-              onClick={handleTextCheck}
-              disabled={textInput.trim().length === 0 || textInput.length > MAX_TEXT_LENGTH || loading}
-              className="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 text-white font-semibold shadow-xl shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              whileTap={{ scale: 0.98 }}
-            >
-              {loading ? "Analyzing..." : "Check Text for Plagiarism"}
-            </motion.button>
+            <div className="flex gap-2">
+              <motion.button
+                onClick={isOwnJobActive ? () => { if (activeCheckJob) api.post(`/check/jobs/${activeCheckJob.job_id}/cancel`).catch(() => {}); } : handleTextCheck}
+                disabled={(textInput.trim().length === 0 || textInput.length > MAX_TEXT_LENGTH) && !isOwnJobActive}
+                className={`flex-1 py-4 px-6 rounded-xl text-white font-semibold shadow-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${
+                  isOwnJobActive
+                    ? "bg-red-500 shadow-red-500/25"
+                    : "bg-gradient-to-r from-blue-600 to-blue-700 shadow-blue-500/25"
+                }`}
+                whileTap={{ scale: 0.98 }}
+              >
+                {isOwnJobActive ? "Stop" : hasOtherRunningJob ? (jobSummary!.queued_count > 0 ? `Add to Queue (${jobSummary!.queued_count} waiting)` : "Add to Queue") : "Check Text for Plagiarism"}
+              </motion.button>
+            </div>
           )}
         </motion.div>
+
+        {/* ── Queue Panel ─────────────────────────────────────── */}
+        <AnimatePresence>
+          {jobSummary && jobSummary.queued_count > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="glass rounded-2xl p-6 sm:p-8"
+            >
+              <h3 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 mb-4 flex items-center gap-2">
+                <Layers className="w-5 h-5 text-blue-500" />
+                Queued Checks ({jobSummary.queued_count})
+              </h3>
+              <div className="space-y-3">
+                {jobSummary.queued_jobs.map((qJob) => (
+                  <div key={qJob.id} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-white/10">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center font-bold text-blue-600 dark:text-blue-400">
+                        {qJob.queue_position}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-slate-800 dark:text-zinc-100">
+                          {qJob.filename || "Unknown file"}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-zinc-400">
+                          Added {new Date(qJob.created_at).toLocaleTimeString()}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleCancelJob(qJob.id)}
+                      className="px-3 py-1.5 text-xs font-medium text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* ── Progress Card ────────────────────────────────────── */}
         <AnimatePresence>
@@ -1030,9 +1228,20 @@ export default function CheckPage() {
               exit={{ opacity: 0, y: -20 }}
               className="glass rounded-2xl p-6 sm:p-8"
             >
-              <h3 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 mb-6">
-                Analysis in Progress
-              </h3>
+              <div className="mb-6">
+                <h3 className="text-lg font-semibold text-slate-800 dark:text-zinc-100">
+                  Analysis in Progress
+                </h3>
+                {singleOrTextProgressLabel && (
+                  <p
+                    className="mt-1.5 text-sm text-slate-600 dark:text-zinc-400 truncate"
+                    title={singleOrTextProgressLabel}
+                  >
+                    {mode === "text" ? "Checking pasted text: " : "Document: "}
+                    <span className="font-medium text-slate-800 dark:text-zinc-200">{singleOrTextProgressLabel}</span>
+                  </p>
+                )}
+              </div>
               <AIProgressTimeline steps={PROGRESS_STEPS} currentStep={progressStep} />
               <p className="mt-6 text-xs text-slate-400 text-center">
                 This may take a few minutes depending on document length and complexity.
@@ -1052,7 +1261,8 @@ export default function CheckPage() {
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold text-slate-800 dark:text-zinc-100">
-                  Bulk Analysis — File {bulkCurrentIndex + 1} of {bulkFiles.length}
+                  Bulk Analysis — File{" "}
+                  {bulkFileCount > 0 ? `${Math.min(bulkCurrentIndex + 1, bulkFileCount)} of ${bulkFileCount}` : "—"}
                 </h3>
                 <span className="text-sm font-medium text-blue-600 dark:text-blue-400">
                   {bulkResults.filter((r) => r.status === "completed").length} completed
@@ -1063,20 +1273,26 @@ export default function CheckPage() {
               <div className="mb-4">
                 <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400 mb-1">
                   <span>Overall progress</span>
-                  <span>{Math.round(((bulkCurrentIndex) / bulkFiles.length) * 100)}%</span>
+                  <span>
+                    {bulkFileCount > 0 ? Math.round((bulkCurrentIndex / bulkFileCount) * 100) : 0}%
+                  </span>
                 </div>
                 <div className="h-2 bg-slate-200 dark:bg-zinc-700 rounded-full overflow-hidden">
                   <motion.div
                     className="h-full bg-gradient-to-r from-blue-500 to-blue-600 rounded-full"
                     initial={{ width: 0 }}
-                    animate={{ width: `${((bulkCurrentIndex) / bulkFiles.length) * 100}%` }}
+                    animate={{
+                      width:
+                        bulkFileCount > 0 ? `${(bulkCurrentIndex / bulkFileCount) * 100}%` : "0%",
+                    }}
                     transition={{ duration: 0.5, ease: "easeOut" }}
                   />
                 </div>
               </div>
 
               <p className="text-sm text-slate-600 dark:text-zinc-400 mb-4">
-                Currently processing: <span className="font-medium text-slate-800 dark:text-zinc-200">{bulkFiles[bulkCurrentIndex]?.name}</span>
+                Currently processing:{" "}
+                <span className="font-medium text-slate-800 dark:text-zinc-200">{bulkCurrentFileLabel || "—"}</span>
               </p>
 
               <AIProgressTimeline steps={PROGRESS_STEPS} currentStep={progressStep} />

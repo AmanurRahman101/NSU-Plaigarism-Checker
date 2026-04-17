@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { 
   FileSearch, 
   FolderOpen, 
@@ -17,8 +17,9 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import api from "../api/client";
-import type { CheckHistoryItem } from "../types";
+import type { CheckHistoryItem, JobSummaryResponse } from "../types";
 import { SkeletonStatBar, SkeletonHistoryRow } from "../components/ui/SkeletonCard";
+import { getCheckProgressDocumentLabel } from "../utils/checkJobLabel";
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -46,6 +47,7 @@ export default function Dashboard() {
   const { fullName, isAdmin } = useAuth();
   const [allChecks, setAllChecks] = useState<CheckHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [jobSummary, setJobSummary] = useState<JobSummaryResponse | null>(null);
 
   useEffect(() => {
     api
@@ -54,6 +56,44 @@ export default function Dashboard() {
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    let timeoutId: number;
+    let isMounted = true;
+
+    const fetchSummary = async () => {
+      try {
+        const { data } = await api.get<JobSummaryResponse>("/check/jobs/summary");
+        if (isMounted) {
+          setJobSummary(data);
+          
+          if (data.running_job || data.queued_count > 0) {
+            timeoutId = window.setTimeout(fetchSummary, 3000);
+          }
+        }
+      } catch (err) {
+        // Handle error silently
+      }
+    };
+    
+    fetchSummary();
+
+    return () => {
+      isMounted = false;
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, []);
+
+  const handleCancelJob = async (jobId: string) => {
+    try {
+      await api.post(`/check/jobs/${jobId}/cancel`);
+      // Update immediately
+      const { data } = await api.get<JobSummaryResponse>("/check/jobs/summary");
+      setJobSummary(data);
+    } catch (e) {
+      // Ignored
+    }
+  };
 
   const pctColor = (pct: number) => {
     if (pct >= 50) return "text-red-500";
@@ -207,6 +247,106 @@ export default function Dashboard() {
             })}
           </div>
         </motion.div>
+
+        {/* Current Checks Widget */}
+        <AnimatePresence>
+          {jobSummary && (jobSummary.running_job || jobSummary.queued_count > 0) && (
+            <motion.div
+              variants={itemVariants}
+              initial="hidden"
+              animate="visible"
+              exit={{ opacity: 0, height: 0, marginTop: 0 }}
+              className="glass rounded-2xl p-5 overflow-hidden"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-bold text-slate-800 dark:text-zinc-100 flex items-center gap-2">
+                  <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
+                  Current Checks
+                </h2>
+                <Link to="/check" className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline">
+                  View full queue →
+                </Link>
+              </div>
+
+              {jobSummary.running_job && (
+                <div className="mb-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <motion.div
+                        className="w-5 h-5 border-2 border-blue-300 border-t-blue-600 rounded-full"
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                      />
+                      <p
+                        className="font-semibold text-slate-800 dark:text-zinc-100 truncate"
+                        title={getCheckProgressDocumentLabel(jobSummary.running_job) || "Check in progress"}
+                      >
+                        {getCheckProgressDocumentLabel(jobSummary.running_job) || "Check in progress"}
+                      </p>
+                    </div>
+                    {jobSummary.running_job.started_at && (() => {
+                      const elapsed = Math.floor((Date.now() - new Date(jobSummary.running_job.started_at).getTime()) / 1000);
+                      const min = Math.floor(elapsed / 60);
+                      const sec = elapsed % 60;
+                      return <span className="text-xs text-slate-500 dark:text-zinc-400">{min}:{sec.toString().padStart(2, "0")} elapsed</span>;
+                    })()}
+                  </div>
+                  
+                  <div className="h-1.5 bg-blue-200 dark:bg-blue-900/50 rounded-full overflow-hidden mb-2">
+                    <motion.div
+                      className="h-full bg-blue-600"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${Math.round((jobSummary.running_job.progress_current / Math.max(jobSummary.running_job.progress_total, 1)) * 100)}%` }}
+                      transition={{ duration: 0.5 }}
+                    />
+                  </div>
+                  <p className="text-xs text-blue-700 dark:text-blue-300 mt-1">
+                    {jobSummary.running_job.message || "Analyzing documents..."}
+                  </p>
+
+                  {jobSummary.running_job.status === "completed" && jobSummary.running_job.result_json && (
+                    <div className="mt-3 flex justify-end">
+                      <Link
+                        to={`/history/${JSON.parse(jobSummary.running_job.result_json).report_id}`}
+                        className="px-3 py-1.5 bg-blue-600 text-white text-xs font-medium rounded-lg hover:bg-blue-700 transition"
+                      >
+                        View Report
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {jobSummary.queued_count > 0 && (
+                <div>
+                  <h3 className="text-sm font-medium text-slate-600 dark:text-zinc-400 mb-2">
+                    Queued ({jobSummary.queued_count})
+                  </h3>
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    {jobSummary.queued_jobs.map((qJob) => (
+                      <div key={qJob.id} className="flex items-center justify-between text-sm p-2 rounded-lg bg-slate-50 dark:bg-zinc-800/50 border border-slate-100 dark:border-white/5">
+                        <div className="flex items-center gap-3">
+                          <span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 flex items-center justify-center text-xs font-semibold text-slate-600 dark:text-zinc-400">
+                            {qJob.queue_position}
+                          </span>
+                          <span className="text-slate-700 dark:text-zinc-300 font-medium">
+                            {qJob.filename || "Unknown file"}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => handleCancelJob(qJob.id)}
+                          className="text-xs text-red-500 hover:text-red-700 flex items-center gap-1 transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Compact Stats Bar */}
         <motion.div variants={itemVariants}>

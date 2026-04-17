@@ -6,13 +6,12 @@ so that the whole app uses a single ChromaDB collection.
 """
 
 import os
-from langchain_ollama import OllamaEmbeddings, OllamaLLM
+from langchain_ollama import OllamaEmbeddings
 from langchain_chroma import Chroma
 from config import CHROMA_DB_DIR, COLLECTION_NAME
 
 _embeddings = None
 _vector_db = None
-_llm = None
 
 
 def get_embeddings() -> OllamaEmbeddings:
@@ -35,8 +34,3 @@ def get_vector_db() -> Chroma:
     return _vector_db
 
 
-def get_llm() -> OllamaLLM:
-    global _llm
-    if _llm is None:
-        _llm = OllamaLLM(model="llama3.2:3b")
-    return _llm

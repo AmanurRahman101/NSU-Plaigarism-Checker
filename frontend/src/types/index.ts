@@ -137,12 +137,32 @@ export interface BackgroundJob {
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   progress_current: number;
   progress_total: number;
+  payload_json?: string | null;
   message?: string | null;
   error_text?: string | null;
   result_json?: string | null;
   created_at: string;
   updated_at?: string | null;
   finished_at?: string | null;
+  started_at?: string | null;
+}
+
+export interface JobCreationResponse extends BackgroundJob {
+  queue_position: number;
+  has_running_job_for_user: boolean;
+}
+
+export interface QueuedJobSummary {
+  id: string;
+  filename?: string | null;
+  created_at: string;
+  queue_position: number;
+}
+
+export interface JobSummaryResponse {
+  running_job: BackgroundJob | null;
+  queued_count: number;
+  queued_jobs: QueuedJobSummary[];
 }
 
 // ── User Management ─────────────────────────────────────────────

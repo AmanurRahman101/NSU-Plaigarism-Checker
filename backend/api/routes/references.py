@@ -15,6 +15,7 @@ from api.deps import get_current_user
 from api.schemas import UploadResponse, BackgroundJobItem
 from core.ingestion import ingest_pdf
 from core.embeddings import get_vector_db
+from core.source_paths import normalize_source_path, normalize_upload_path
 from config import UPLOADS_DIR
 
 router = APIRouter()
@@ -162,7 +163,8 @@ async def upload_reference(
     owner = "admin" if is_admin else f"user_{current_user.id}"
     temp_path = _save_temp(file)
     try:
-        chunks = ingest_pdf(temp_path, owner=owner, original_filename=file.filename)
+        logical = normalize_upload_path(file.filename or "upload.pdf")
+        chunks = ingest_pdf(temp_path, owner=owner, original_filename=logical)
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
@@ -177,6 +179,7 @@ async def upload_reference(
 async def upload_reference_job(
     files: list[UploadFile] = File(...),
     is_admin: bool = Form(False),
+    relative_paths: str = Form("[]"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -185,11 +188,30 @@ async def upload_reference_job(
     if is_admin and current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Only admins can upload to the global dataset")
 
+    try:
+        path_list: list = json.loads(relative_paths) if relative_paths else []
+    except (json.JSONDecodeError, TypeError):
+        path_list = []
+    if path_list and len(path_list) != len(files):
+        raise HTTPException(
+            status_code=400,
+            detail="relative_paths must be a JSON array with one string per file (or omitted).",
+        )
+
     owner = "admin" if is_admin else f"user_{current_user.id}"
     temp_files: list[tuple[str, str]] = []
-    for file in files:
+    for idx, file in enumerate(files):
         _validate_pdf(file)
-        temp_files.append((_save_temp(file), file.filename or "upload.pdf"))
+        raw_logical = (
+            path_list[idx]
+            if idx < len(path_list) and isinstance(path_list[idx], str) and path_list[idx].strip()
+            else (file.filename or "upload.pdf")
+        )
+        try:
+            logical = normalize_upload_path(raw_logical)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        temp_files.append((_save_temp(file), logical))
 
     job = BackgroundJob(
         job_id=uuid.uuid4().hex,
@@ -202,6 +224,7 @@ async def upload_reference_job(
         payload_json=json.dumps({
             "owner": owner,
             "filenames": [name for _, name in temp_files],
+            "logical_paths": [name for _, name in temp_files],
         }),
     )
     db.add(job)
@@ -336,21 +359,29 @@ def _list_references_by_owner(owner: str) -> list[dict]:
     if not results["metadatas"]:
         return []
 
-    # Aggregate: filename -> chunk count
+    # Aggregate: full logical path -> chunk count (folders supported)
     file_chunks: defaultdict[str, int] = defaultdict(int)
     for meta in results["metadatas"]:
         source = meta.get("source", "Unknown")
-        filename = os.path.basename(source)
-        file_chunks[filename] += 1
+        key = normalize_source_path(str(source))
+        file_chunks[key] += 1
 
-    return [
-        {"filename": name, "chunks": count}
-        for name, count in sorted(file_chunks.items())
-    ]
+    # Deduplicate: if a file exists inside a folder, do not show it separately at the root.
+    # We identify root files as those without a slash, and nested files as those with a slash.
+    paths = list(file_chunks.keys())
+    nested_leaf_names = {os.path.basename(p) for p in paths if "/" in p}
+    
+    final_results = []
+    for name, count in sorted(file_chunks.items()):
+        if "/" not in name and name in nested_leaf_names:
+            continue  # Hide root-level file if it also exists in a folder
+        final_results.append({"filename": name, "chunks": count})
+
+    return final_results
 
 
 def _delete_reference_by_owner(filename: str, owner: str) -> int:
-    """Delete all chunks from ChromaDB that match the given filename and owner."""
+    """Delete all chunks from ChromaDB that match the given logical path and owner."""
     vector_db = get_vector_db()
     # Get all chunks for this owner
     results = vector_db.get(where={"owner": owner})
@@ -358,11 +389,13 @@ def _delete_reference_by_owner(filename: str, owner: str) -> int:
     if not results["ids"] or not results["metadatas"]:
         return 0
 
-    # Find chunk IDs whose source matches the filename
+    target = normalize_source_path(filename)
+    # Find chunk IDs whose source matches the logical path (or legacy basename match)
     ids_to_delete: list[str] = []
     for chunk_id, meta in zip(results["ids"], results["metadatas"]):
-        source = meta.get("source", "")
-        if os.path.basename(source) == filename:
+        source = str(meta.get("source", ""))
+        src_norm = normalize_source_path(source)
+        if src_norm == target or os.path.basename(source) == filename:
             ids_to_delete.append(chunk_id)
 
     if not ids_to_delete:

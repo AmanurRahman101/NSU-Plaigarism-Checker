@@ -13,7 +13,7 @@ from typing import List
 from db.database import get_db, SessionLocal
 from db.models import User, CheckReport, BackgroundJob
 from api.deps import get_current_user
-from api.schemas import PlagiarismReport, CheckHistoryItem, CheckHistoryDetail, BackgroundJobItem
+from api.schemas import PlagiarismReport, CheckHistoryItem, CheckHistoryDetail, BackgroundJobItem, JobCreationResponse, JobSummaryResponse, QueuedJobSummary
 from core.comparison import build_chroma_filter, run_plagiarism_check, run_text_plagiarism_check
 from config import CHECK_REPORTS_DIR, UPLOADS_DIR
 
@@ -461,7 +461,7 @@ def _run_bulk_check_job(
         db.close()
 
 
-@router.post("/jobs/pdf", response_model=BackgroundJobItem)
+@router.post("/jobs/pdf", response_model=JobCreationResponse)
 async def start_pdf_check_job(
     file: UploadFile = File(...),
     check_admin: bool = Form(True),
@@ -492,6 +492,16 @@ async def start_pdf_check_job(
         private_file_list=private_file_list,
     )
     temp_path = _save_temp(file)
+    
+    payload = {
+        "filename": file.filename, 
+        "check_mode": check_mode,
+        "temp_path": temp_path,
+        "original_filename": file.filename or "upload.pdf",
+        "chroma_filter": chroma_filter,
+        "bulk_run_id": bulk_run_id if check_mode == "bulk" else None,
+    }
+    
     job = BackgroundJob(
         job_id=uuid.uuid4().hex,
         user_id=current_user.id,
@@ -500,29 +510,34 @@ async def start_pdf_check_job(
         progress_current=1,
         progress_total=6,
         message="Queued",
-        payload_json=json.dumps({"filename": file.filename, "check_mode": check_mode}),
+        payload_json=json.dumps(payload),
     )
     db.add(job)
     db.commit()
     db.refresh(job)
 
-    threading.Thread(
-        target=_run_pdf_check_job,
-        kwargs={
-            "job_id": job.job_id,
-            "user_id": current_user.id,
-            "temp_path": temp_path,
-            "original_filename": file.filename or "upload.pdf",
-            "chroma_filter": chroma_filter,
-            "check_mode": "bulk" if check_mode == "bulk" else "single",
-            "bulk_run_id": bulk_run_id if check_mode == "bulk" else None,
-        },
-        daemon=True,
-    ).start()
-    return job
+    # find queue position
+    queued_count = db.query(BackgroundJob).filter(
+        BackgroundJob.user_id == current_user.id,
+        BackgroundJob.status == "queued",
+        BackgroundJob.job_type.in_(["check_pdf", "check_text", "check_bulk"]),
+        BackgroundJob.created_at <= job.created_at
+    ).count()
+    
+    has_running = db.query(BackgroundJob).filter(
+        BackgroundJob.user_id == current_user.id,
+        BackgroundJob.status == "running",
+        BackgroundJob.job_type.in_(["check_pdf", "check_text", "check_bulk"])
+    ).count() > 0
+
+    return {
+        **job.__dict__,
+        "queue_position": queued_count,
+        "has_running_job_for_user": has_running
+    }
 
 
-@router.post("/jobs/text", response_model=BackgroundJobItem)
+@router.post("/jobs/text", response_model=JobCreationResponse)
 async def start_text_check_job(
     text: str = Form(...),
     check_admin: bool = Form(True),
@@ -553,6 +568,12 @@ async def start_text_check_job(
         admin_file_list=admin_file_list,
         private_file_list=private_file_list,
     )
+    
+    payload = {
+        "length": len(text),
+        "text": text,
+        "chroma_filter": chroma_filter,
+    }
 
     job = BackgroundJob(
         job_id=uuid.uuid4().hex,
@@ -562,26 +583,34 @@ async def start_text_check_job(
         progress_current=1,
         progress_total=6,
         message="Queued",
-        payload_json=json.dumps({"length": len(text)}),
+        payload_json=json.dumps(payload),
     )
     db.add(job)
     db.commit()
     db.refresh(job)
 
-    threading.Thread(
-        target=_run_text_check_job,
-        kwargs={
-            "job_id": job.job_id,
-            "user_id": current_user.id,
-            "text": text,
-            "chroma_filter": chroma_filter,
-        },
-        daemon=True,
-    ).start()
-    return job
+    # find queue position
+    queued_count = db.query(BackgroundJob).filter(
+        BackgroundJob.user_id == current_user.id,
+        BackgroundJob.status == "queued",
+        BackgroundJob.job_type.in_(["check_pdf", "check_text", "check_bulk"]),
+        BackgroundJob.created_at <= job.created_at
+    ).count()
+    
+    has_running = db.query(BackgroundJob).filter(
+        BackgroundJob.user_id == current_user.id,
+        BackgroundJob.status == "running",
+        BackgroundJob.job_type.in_(["check_pdf", "check_text", "check_bulk"])
+    ).count() > 0
+
+    return {
+        **job.__dict__,
+        "queue_position": queued_count,
+        "has_running_job_for_user": has_running
+    }
 
 
-@router.post("/jobs/bulk", response_model=BackgroundJobItem)
+@router.post("/jobs/bulk", response_model=JobCreationResponse)
 async def start_bulk_check_job(
     files: List[UploadFile] = File(...),
     check_admin: bool = Form(True),
@@ -615,6 +644,12 @@ async def start_bulk_check_job(
         admin_file_list=admin_file_list,
         private_file_list=private_file_list,
     )
+    
+    payload = {
+        "files": [name for _, name in temp_files],
+        "temp_files": temp_files,
+        "chroma_filter": chroma_filter,
+    }
 
     job = BackgroundJob(
         job_id=uuid.uuid4().hex,
@@ -624,38 +659,97 @@ async def start_bulk_check_job(
         progress_current=0,
         progress_total=max(1, len(temp_files)),
         message="Queued",
-        payload_json=json.dumps({"files": [name for _, name in temp_files]}),
+        payload_json=json.dumps(payload),
     )
     db.add(job)
     db.commit()
     db.refresh(job)
 
-    threading.Thread(
-        target=_run_bulk_check_job,
-        kwargs={
-            "job_id": job.job_id,
-            "user_id": current_user.id,
-            "temp_files": temp_files,
-            "chroma_filter": chroma_filter,
-        },
-        daemon=True,
-    ).start()
-    return job
+    # find queue position
+    queued_count = db.query(BackgroundJob).filter(
+        BackgroundJob.user_id == current_user.id,
+        BackgroundJob.status == "queued",
+        BackgroundJob.job_type.in_(["check_pdf", "check_text", "check_bulk"]),
+        BackgroundJob.created_at <= job.created_at
+    ).count()
+    
+    has_running = db.query(BackgroundJob).filter(
+        BackgroundJob.user_id == current_user.id,
+        BackgroundJob.status == "running",
+        BackgroundJob.job_type.in_(["check_pdf", "check_text", "check_bulk"])
+    ).count() > 0
 
+    return {
+        **job.__dict__,
+        "queue_position": queued_count,
+        "has_running_job_for_user": has_running
+    }
+
+
+@router.get("/jobs/summary", response_model=JobSummaryResponse)
+async def get_check_jobs_summary(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    running_job = db.query(BackgroundJob).filter(
+        BackgroundJob.user_id == current_user.id,
+        BackgroundJob.job_type.in_(["check_pdf", "check_text", "check_bulk"]),
+        BackgroundJob.status == "running"
+    ).first()
+
+    all_queued = db.query(BackgroundJob).filter(
+        BackgroundJob.user_id == current_user.id,
+        BackgroundJob.job_type.in_(["check_pdf", "check_text", "check_bulk"]),
+        BackgroundJob.status == "queued"
+    ).order_by(BackgroundJob.created_at.asc()).all()
+
+    queued_summaries = []
+    for idx, job in enumerate(all_queued):
+        filename = "Unknown Check"
+        if job.payload_json:
+            try:
+                payload = json.loads(job.payload_json)
+                if job.job_type == "check_pdf":
+                    filename = payload.get("filename", "PDF Check")
+                elif job.job_type == "check_text":
+                    filename = "Text Check"
+                elif job.job_type == "check_bulk":
+                    filename = f"Bulk Check ({len(payload.get('files', []))} files)"
+            except Exception:
+                pass
+        
+        queued_summaries.append(QueuedJobSummary(
+            id=job.job_id,
+            filename=filename,
+            created_at=job.created_at,
+            queue_position=idx + 1
+        ))
+
+    return {
+        "running_job": running_job,
+        "queued_count": len(queued_summaries),
+        "queued_jobs": queued_summaries
+    }
+
+from datetime import timedelta
 
 @router.get("/jobs/active", response_model=List[BackgroundJobItem])
 async def list_active_check_jobs(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    # Fetch the most recent job, whether queued, running, or recently completed (within last 24h).
+    # This allows users to see their completed report if they log out and log back in.
+    threshold = _utcnow() - timedelta(hours=24)
     return (
         db.query(BackgroundJob)
         .filter(
             BackgroundJob.user_id == current_user.id,
             BackgroundJob.job_type.in_(["check_pdf", "check_text", "check_bulk"]),
-            BackgroundJob.status.in_(["queued", "running"]),
+            (BackgroundJob.status.in_(["queued", "running"])) | (BackgroundJob.created_at >= threshold)
         )
         .order_by(BackgroundJob.created_at.desc())
+        .limit(1)
         .all()
     )
 
