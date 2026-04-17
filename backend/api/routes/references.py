@@ -13,7 +13,7 @@ from db.database import get_db, SessionLocal
 from db.models import User, BackgroundJob
 from api.deps import get_current_user
 from api.schemas import UploadResponse, BackgroundJobItem
-from core.ingestion import ingest_pdf
+from core.ingestion import ingest_pdf, delete_reference_by_owner
 from core.embeddings import get_vector_db
 from core.source_paths import normalize_source_path, normalize_upload_path
 from config import UPLOADS_DIR
@@ -328,7 +328,7 @@ async def delete_reference(
 ):
     """Delete all chunks belonging to a specific file from the user's private dataset."""
     owner_tag = f"user_{current_user.id}"
-    deleted = _delete_reference_by_owner(body.filename, owner_tag)
+    deleted = delete_reference_by_owner(body.filename, owner_tag)
     if deleted == 0:
         raise HTTPException(status_code=404, detail="Reference not found in your dataset")
     return {"message": f"Deleted {body.filename} ({deleted} chunks)"}
@@ -342,7 +342,7 @@ async def delete_global_reference(
     """Delete all chunks belonging to a specific file from the admin global dataset."""
     if current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Only admins can delete from the global dataset")
-    deleted = _delete_reference_by_owner(body.filename, "admin")
+    deleted = delete_reference_by_owner(body.filename, "admin")
     if deleted == 0:
         raise HTTPException(status_code=404, detail="Reference not found in the global dataset")
     return {"message": f"Deleted {body.filename} ({deleted} chunks)"}
@@ -378,28 +378,3 @@ def _list_references_by_owner(owner: str) -> list[dict]:
         final_results.append({"filename": name, "chunks": count})
 
     return final_results
-
-
-def _delete_reference_by_owner(filename: str, owner: str) -> int:
-    """Delete all chunks from ChromaDB that match the given logical path and owner."""
-    vector_db = get_vector_db()
-    # Get all chunks for this owner
-    results = vector_db.get(where={"owner": owner})
-
-    if not results["ids"] or not results["metadatas"]:
-        return 0
-
-    target = normalize_source_path(filename)
-    # Find chunk IDs whose source matches the logical path (or legacy basename match)
-    ids_to_delete: list[str] = []
-    for chunk_id, meta in zip(results["ids"], results["metadatas"]):
-        source = str(meta.get("source", ""))
-        src_norm = normalize_source_path(source)
-        if src_norm == target or os.path.basename(source) == filename:
-            ids_to_delete.append(chunk_id)
-
-    if not ids_to_delete:
-        return 0
-
-    vector_db.delete(ids=ids_to_delete)
-    return len(ids_to_delete)
