@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import type { SourceSummary, SentenceMatch } from "../../types";
 
@@ -20,12 +20,12 @@ function getSimilarityColorClass(percent: number): string {
   return "text-emerald-600 dark:text-emerald-400";
 }
 
-// ── Lightweight virtualization ───────────────────────────────────
-// Fixed row-height approximation keeps things cheap and dependency-free.
-// The active row slightly expands (line-clamp-none), which can cause minor
-// visual jitter, but the list remains usable for 10k+ snippets.
+// Lightweight fixed-row virtualization (dependency-free). The active row
+// expands, but the virtual window only tracks the collapsed row height to
+// keep indexing simple. This is sufficient for the snippet list because the
+// active row is always scrolled into view anyway.
 const VIRTUALIZE_THRESHOLD = 80;
-const ROW_HEIGHT_APPROX = 96;
+const ROW_HEIGHT_APPROX = 84;
 const OVERSCAN = 6;
 
 export default function MatchBreakdown({
@@ -35,9 +35,7 @@ export default function MatchBreakdown({
   onSelectMatch,
   onBack,
 }: Props) {
-  const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
-
-  void onBack;
+  void onBack; // Back is rendered in the parent SourcePane header.
 
   const sortedSnippets = useMemo(() => {
     return [...snippets].sort(
@@ -45,25 +43,47 @@ export default function MatchBreakdown({
     );
   }, [snippets]);
 
-  const handlePrev = () => {
-    const newIndex = currentMatchIndex > 0 ? currentMatchIndex - 1 : sortedSnippets.length - 1;
-    setCurrentMatchIndex(newIndex);
-    onSelectMatch(sortedSnippets[newIndex]);
-  };
+  const activeIndex = useMemo(() => {
+    if (!activeMatchId) return -1;
+    return sortedSnippets.findIndex((s) => s.match_id === activeMatchId);
+  }, [sortedSnippets, activeMatchId]);
 
-  const handleNext = () => {
-    const newIndex = currentMatchIndex < sortedSnippets.length - 1 ? currentMatchIndex + 1 : 0;
-    setCurrentMatchIndex(newIndex);
-    onSelectMatch(sortedSnippets[newIndex]);
-  };
+  const [fallbackIndex, setFallbackIndex] = useState(0);
+  const currentIndex = activeIndex >= 0 ? activeIndex : Math.min(fallbackIndex, Math.max(0, sortedSnippets.length - 1));
 
-  const activeMatch = activeMatchId
-    ? sortedSnippets.find((s) => s.match_id === activeMatchId)
-    : null;
+  const selectAt = useCallback(
+    (index: number) => {
+      if (sortedSnippets.length === 0) return;
+      const safe = ((index % sortedSnippets.length) + sortedSnippets.length) % sortedSnippets.length;
+      setFallbackIndex(safe);
+      onSelectMatch(sortedSnippets[safe]);
+    },
+    [sortedSnippets, onSelectMatch],
+  );
 
-  const currentDisplayIndex = activeMatch
-    ? sortedSnippets.findIndex((s) => s.match_id === activeMatch.match_id)
-    : currentMatchIndex;
+  const handlePrev = () => selectAt(currentIndex - 1);
+  const handleNext = () => selectAt(currentIndex + 1);
+
+  // Keyboard nav: ↑/↓ or j/k, Enter to select the focused index.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (sortedSnippets.length === 0) return;
+      if (e.key === "ArrowDown" || e.key === "j") {
+        e.preventDefault();
+        selectAt(currentIndex + 1);
+      } else if (e.key === "ArrowUp" || e.key === "k") {
+        e.preventDefault();
+        selectAt(currentIndex - 1);
+      } else if (e.key === "Enter") {
+        const safeIdx = Math.max(0, Math.min(currentIndex, sortedSnippets.length - 1));
+        onSelectMatch(sortedSnippets[safeIdx]);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [currentIndex, sortedSnippets, selectAt, onSelectMatch]);
 
   // ── Virtual list state ───────────────────────────────────────
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -123,8 +143,7 @@ export default function MatchBreakdown({
     };
   }, [scrollTop, viewportHeight, sortedSnippets.length, shouldVirtualize]);
 
-  // Scroll the active snippet into view. When virtualized, we must adjust
-  // scrollTop directly because the row may not be in the DOM for scrollIntoView.
+  // Ensure the active row is scrolled into view even when virtualized.
   useLayoutEffect(() => {
     if (!activeMatchId) return;
     const idx = sortedSnippets.findIndex((s) => s.match_id === activeMatchId);
@@ -150,48 +169,33 @@ export default function MatchBreakdown({
 
   return (
     <div className="h-full flex flex-col min-h-0">
-      {/* Source summary bar */}
-      <div className="shrink-0 px-4 py-3 border-b border-slate-100 dark:border-white/5 flex items-center gap-3">
-        <span
-          className="inline-flex items-center justify-center shrink-0 w-8 h-8 rounded-lg text-sm font-bold text-white"
-          style={{ backgroundColor: source.source_color }}
-        >
-          {source.source_number}
-        </span>
-        <div className="flex-1 min-w-0">
-          <p className="text-xs font-medium text-slate-800 dark:text-zinc-200 truncate">
-            {source.source_dataset}
-          </p>
-          <p className="text-[11px] text-blue-600 dark:text-blue-400 truncate">
-            {source.source_file}
-          </p>
-        </div>
-        <span className={`shrink-0 text-xl font-bold tabular-nums ${getSimilarityColorClass(source.contribution_percent)}`}>
-          {Math.round(source.contribution_percent)}%
-        </span>
-      </div>
-
       {/* Navigation strip */}
       {sortedSnippets.length > 0 && (
         <div className="shrink-0 px-4 py-2 border-b border-slate-100 dark:border-white/5 flex items-center justify-between bg-slate-50/60 dark:bg-zinc-900/30">
           <span className="text-xs text-slate-500 dark:text-zinc-400">
-            <span className="font-semibold text-slate-700 dark:text-zinc-200">{currentDisplayIndex + 1}</span>
-            {" / "}
-            <span className="font-semibold text-slate-700 dark:text-zinc-200">{sortedSnippets.length}</span>
-            {" matches"}
+            Match{" "}
+            <span className="font-semibold text-slate-700 dark:text-zinc-200">
+              {Math.max(0, currentIndex) + 1}
+            </span>
+            {" of "}
+            <span className="font-semibold text-slate-700 dark:text-zinc-200">
+              {sortedSnippets.length}
+            </span>
           </span>
           <div className="flex items-center gap-0.5">
             <button
               type="button"
               onClick={handlePrev}
-              className="p-1.5 rounded-md hover:bg-slate-200/70 dark:hover:bg-zinc-800 transition-colors"
+              className="p-1.5 rounded-md hover:bg-slate-200/70 dark:hover:bg-zinc-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              aria-label="Previous match"
             >
               <ChevronLeft className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" />
             </button>
             <button
               type="button"
               onClick={handleNext}
-              className="p-1.5 rounded-md hover:bg-slate-200/70 dark:hover:bg-zinc-800 transition-colors"
+              className="p-1.5 rounded-md hover:bg-slate-200/70 dark:hover:bg-zinc-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              aria-label="Next match"
             >
               <ChevronRight className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" />
             </button>
@@ -199,7 +203,7 @@ export default function MatchBreakdown({
         </div>
       )}
 
-      {/* Snippet list (virtualized when list is large) */}
+      {/* Snippet list */}
       <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto">
         {sortedSnippets.length === 0 ? (
           <div className="text-center py-12 text-slate-400 dark:text-zinc-500">
@@ -221,33 +225,69 @@ export default function MatchBreakdown({
                   type="button"
                   data-match-id={snippet.match_id}
                   onClick={() => {
-                    setCurrentMatchIndex(index);
+                    setFallbackIndex(index);
                     onSelectMatch(snippet);
                   }}
-                  className={`w-full text-left border-b border-slate-100 dark:border-white/5 transition-all duration-200 ${
+                  className={`w-full text-left border-b border-slate-100 dark:border-white/5 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 focus-visible:ring-inset ${
                     isActive
-                      ? "bg-blue-50 dark:bg-blue-900/20 ring-2 ring-blue-400/50 dark:ring-blue-500/30 ring-inset"
+                      ? "bg-blue-50 dark:bg-blue-900/20"
                       : "hover:bg-slate-50 dark:hover:bg-zinc-900/30"
                   }`}
+                  style={
+                    isActive
+                      ? { boxShadow: `inset 3px 0 0 ${source.source_color}` }
+                      : undefined
+                  }
                 >
                   <div className="px-4 py-3">
                     <div className="flex items-center justify-between mb-1.5">
-                      <span className={`text-[10px] ${isActive ? "text-blue-500 dark:text-blue-400 font-medium" : "text-slate-400 dark:text-zinc-500"}`}>
-                        p.{snippet.document_page} &rarr; p.{snippet.source_page}
+                      <span className={`text-[10px] font-medium ${isActive ? "text-blue-600 dark:text-blue-400" : "text-slate-400 dark:text-zinc-500"}`}>
+                        Doc p.{snippet.document_page} &rarr; Src p.{snippet.source_page}
                       </span>
                       <span className={`text-xs font-bold tabular-nums ${getSimilarityColorClass(snippet.similarity)}`}>
                         {Math.round(snippet.similarity)}%
                       </span>
                     </div>
 
-                    <div
-                      className={`border-l-2 pl-3 py-0.5 transition-all ${isActive ? "border-l-[3px]" : ""}`}
-                      style={{ borderColor: source.source_color }}
-                    >
-                      <p className={`text-xs leading-relaxed ${isActive ? "text-slate-800 dark:text-zinc-100 line-clamp-none" : "text-slate-600 dark:text-zinc-300 line-clamp-3"}`}>
-                        &ldquo;{normalizeSnippet(snippet.source_text)}&rdquo;
-                      </p>
-                    </div>
+                    {isActive ? (
+                      <div className="space-y-2 mt-1">
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500 mb-0.5">
+                            Your document
+                          </p>
+                          <div
+                            className="border-l-[3px] pl-2.5 py-1 rounded-r bg-white/70 dark:bg-zinc-950/60"
+                            style={{ borderColor: source.source_color }}
+                          >
+                            <p className="text-xs leading-relaxed text-slate-800 dark:text-zinc-100">
+                              &ldquo;{normalizeSnippet(snippet.test_sentence)}&rdquo;
+                            </p>
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500 mb-0.5">
+                            Source
+                          </p>
+                          <div
+                            className="border-l-[3px] pl-2.5 py-1 rounded-r bg-slate-50/80 dark:bg-zinc-900/50"
+                            style={{ borderColor: source.source_color }}
+                          >
+                            <p className="text-xs leading-relaxed text-slate-700 dark:text-zinc-200">
+                              &ldquo;{normalizeSnippet(snippet.source_text)}&rdquo;
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        className="border-l-2 pl-2.5 py-0.5"
+                        style={{ borderColor: source.source_color }}
+                      >
+                        <p className="text-xs leading-snug text-slate-600 dark:text-zinc-300 line-clamp-1">
+                          &ldquo;{normalizeSnippet(snippet.source_text)}&rdquo;
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </button>
               );
