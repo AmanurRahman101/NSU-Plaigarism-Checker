@@ -31,25 +31,40 @@ export default function SourcePane({
   const activeSources = report.source_overview;
 
   const snippetsBySource = useMemo(() => {
-    const map = new Map<string, SentenceMatch[]>();
+    // Single-pass bucket, then O(n log n) sort + O(n) dedup per source using a
+    // Set keyed by the normalized snippet text. The previous implementation
+    // used `Array.prototype.findIndex` inside a `.filter`, which was O(n²)
+    // per source and became the dominant cost on reports with thousands of
+    // matches mapping to the same source.
+    const buckets = new Map<string, SentenceMatch[]>();
     for (const page of report.pages) {
       for (const match of page.matches) {
         if (!normalizeSnippet(match.source_text)) continue;
-        const list = map.get(match.source_id) ?? [];
-        list.push(match);
-        map.set(match.source_id, list);
+        const list = buckets.get(match.source_id);
+        if (list) {
+          list.push(match);
+        } else {
+          buckets.set(match.source_id, [match]);
+        }
       }
     }
-    for (const [, list] of map) {
-      const unique = list
-        .sort((a, b) => a.source_page - b.source_page || b.similarity - a.similarity)
-        .filter((match, index, arr) => {
-          const snippet = normalizeSnippet(match.source_text);
-          return arr.findIndex((c) => normalizeSnippet(c.source_text) === snippet) === index;
-        });
-      map.set(list[0].source_id, unique);
+
+    const result = new Map<string, SentenceMatch[]>();
+    for (const [sourceId, list] of buckets) {
+      list.sort(
+        (a, b) => a.source_page - b.source_page || b.similarity - a.similarity,
+      );
+      const seen = new Set<string>();
+      const unique: SentenceMatch[] = [];
+      for (const match of list) {
+        const key = normalizeSnippet(match.source_text);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        unique.push(match);
+      }
+      result.set(sourceId, unique);
     }
-    return map;
+    return result;
   }, [report.pages]);
 
   // Auto-switch to breakdown when a match is selected from the PDF

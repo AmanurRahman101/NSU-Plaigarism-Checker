@@ -2,7 +2,6 @@ import { useCallback, useState } from "react";
 import { motion } from "framer-motion";
 import { Download, LoaderCircle } from "lucide-react";
 import type { PlagiarismReport, SentenceMatch } from "../../types";
-import { annotatePdf } from "../../utils/annotatePdf";
 import SourcePane from "./SourcePane";
 import LegacyReportViewer from "./LegacyReportViewer";
 import PdfDocumentPane from "./PdfDocumentPane";
@@ -28,7 +27,12 @@ export default function ReportViewer({ report, pdfUrl }: Props) {
     if (!pdfUrl || downloading) return;
     setDownloading(true);
     try {
-      const response = await fetch(pdfUrl);
+      // Lazy-load annotatePdf (and its pdf-lib / pdfjs dependencies) only when
+      // the user actually clicks Download. Keeps the initial bundle small.
+      const [{ annotatePdf }, response] = await Promise.all([
+        import("../../utils/annotatePdf"),
+        fetch(pdfUrl),
+      ]);
       const pdfBytes = await response.arrayBuffer();
       const annotated = await annotatePdf(pdfBytes, report.pages);
       const blob = new Blob([annotated.buffer as ArrayBuffer], { type: "application/pdf" });

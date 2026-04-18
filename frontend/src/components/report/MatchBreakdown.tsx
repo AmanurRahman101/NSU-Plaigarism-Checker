@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import type { SourceSummary, SentenceMatch } from "../../types";
 
@@ -20,6 +20,14 @@ function getSimilarityColorClass(percent: number): string {
   return "text-emerald-600 dark:text-emerald-400";
 }
 
+// ── Lightweight virtualization ───────────────────────────────────
+// Fixed row-height approximation keeps things cheap and dependency-free.
+// The active row slightly expands (line-clamp-none), which can cause minor
+// visual jitter, but the list remains usable for 10k+ snippets.
+const VIRTUALIZE_THRESHOLD = 80;
+const ROW_HEIGHT_APPROX = 96;
+const OVERSCAN = 6;
+
 export default function MatchBreakdown({
   source,
   snippets,
@@ -29,12 +37,13 @@ export default function MatchBreakdown({
 }: Props) {
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
 
-  // suppress lint: onBack is used in parent header, keep prop for API compat
   void onBack;
 
-  const sortedSnippets = [...snippets].sort(
-    (a, b) => a.document_page - b.document_page || b.similarity - a.similarity,
-  );
+  const sortedSnippets = useMemo(() => {
+    return [...snippets].sort(
+      (a, b) => a.document_page - b.document_page || b.similarity - a.similarity,
+    );
+  }, [snippets]);
 
   const handlePrev = () => {
     const newIndex = currentMatchIndex > 0 ? currentMatchIndex - 1 : sortedSnippets.length - 1;
@@ -55,6 +64,89 @@ export default function MatchBreakdown({
   const currentDisplayIndex = activeMatch
     ? sortedSnippets.findIndex((s) => s.match_id === activeMatch.match_id)
     : currentMatchIndex;
+
+  // ── Virtual list state ───────────────────────────────────────
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const shouldVirtualize = sortedSnippets.length > VIRTUALIZE_THRESHOLD;
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(600);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el || !shouldVirtualize) return;
+
+    setViewportHeight(el.clientHeight);
+    setScrollTop(el.scrollTop);
+
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        setScrollTop(el.scrollTop);
+      });
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+
+    const ro = new ResizeObserver(() => setViewportHeight(el.clientHeight));
+    ro.observe(el);
+
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      ro.disconnect();
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [shouldVirtualize]);
+
+  const { startIndex, endIndex, topPad, bottomPad } = useMemo(() => {
+    if (!shouldVirtualize) {
+      return {
+        startIndex: 0,
+        endIndex: sortedSnippets.length,
+        topPad: 0,
+        bottomPad: 0,
+      };
+    }
+    const start = Math.max(
+      0,
+      Math.floor(scrollTop / ROW_HEIGHT_APPROX) - OVERSCAN,
+    );
+    const end = Math.min(
+      sortedSnippets.length,
+      Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT_APPROX) + OVERSCAN,
+    );
+    return {
+      startIndex: start,
+      endIndex: end,
+      topPad: start * ROW_HEIGHT_APPROX,
+      bottomPad: Math.max(0, (sortedSnippets.length - end) * ROW_HEIGHT_APPROX),
+    };
+  }, [scrollTop, viewportHeight, sortedSnippets.length, shouldVirtualize]);
+
+  // Scroll the active snippet into view. When virtualized, we must adjust
+  // scrollTop directly because the row may not be in the DOM for scrollIntoView.
+  useLayoutEffect(() => {
+    if (!activeMatchId) return;
+    const idx = sortedSnippets.findIndex((s) => s.match_id === activeMatchId);
+    if (idx < 0) return;
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+
+    if (shouldVirtualize) {
+      const targetTop = idx * ROW_HEIGHT_APPROX - scroller.clientHeight * 0.3;
+      scroller.scrollTo({
+        top: Math.max(0, targetTop),
+        behavior: "smooth",
+      });
+    } else {
+      const el = scroller.querySelector(`[data-match-id="${activeMatchId}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [activeMatchId, sortedSnippets, shouldVirtualize]);
+
+  const visibleSnippets = shouldVirtualize
+    ? sortedSnippets.slice(startIndex, endIndex)
+    : sortedSnippets;
 
   return (
     <div className="h-full flex flex-col min-h-0">
@@ -107,54 +199,63 @@ export default function MatchBreakdown({
         </div>
       )}
 
-      {/* Snippet list */}
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      {/* Snippet list (virtualized when list is large) */}
+      <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto">
         {sortedSnippets.length === 0 ? (
           <div className="text-center py-12 text-slate-400 dark:text-zinc-500">
             <FileText className="w-6 h-6 mx-auto mb-2 opacity-50" />
             <p className="text-xs">No matching text found</p>
           </div>
         ) : (
-          sortedSnippets.map((snippet, index) => {
-            const isActive = snippet.match_id === activeMatchId;
+          <>
+            {shouldVirtualize && topPad > 0 ? (
+              <div style={{ height: topPad }} aria-hidden />
+            ) : null}
+            {visibleSnippets.map((snippet, localIndex) => {
+              const index = shouldVirtualize ? startIndex + localIndex : localIndex;
+              const isActive = snippet.match_id === activeMatchId;
 
-            return (
-              <button
-                key={snippet.match_id}
-                type="button"
-                data-match-id={snippet.match_id}
-                onClick={() => {
-                  setCurrentMatchIndex(index);
-                  onSelectMatch(snippet);
-                }}
-                className={`w-full text-left border-b border-slate-100 dark:border-white/5 transition-all duration-200 ${
-                  isActive
-                    ? "bg-blue-50 dark:bg-blue-900/20 ring-2 ring-blue-400/50 dark:ring-blue-500/30 ring-inset"
-                    : "hover:bg-slate-50 dark:hover:bg-zinc-900/30"
-                }`}
-              >
-                <div className="px-4 py-3">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className={`text-[10px] ${isActive ? "text-blue-500 dark:text-blue-400 font-medium" : "text-slate-400 dark:text-zinc-500"}`}>
-                      p.{snippet.document_page} &rarr; p.{snippet.source_page}
-                    </span>
-                    <span className={`text-xs font-bold tabular-nums ${getSimilarityColorClass(snippet.similarity)}`}>
-                      {Math.round(snippet.similarity)}%
-                    </span>
-                  </div>
+              return (
+                <button
+                  key={snippet.match_id}
+                  type="button"
+                  data-match-id={snippet.match_id}
+                  onClick={() => {
+                    setCurrentMatchIndex(index);
+                    onSelectMatch(snippet);
+                  }}
+                  className={`w-full text-left border-b border-slate-100 dark:border-white/5 transition-all duration-200 ${
+                    isActive
+                      ? "bg-blue-50 dark:bg-blue-900/20 ring-2 ring-blue-400/50 dark:ring-blue-500/30 ring-inset"
+                      : "hover:bg-slate-50 dark:hover:bg-zinc-900/30"
+                  }`}
+                >
+                  <div className="px-4 py-3">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className={`text-[10px] ${isActive ? "text-blue-500 dark:text-blue-400 font-medium" : "text-slate-400 dark:text-zinc-500"}`}>
+                        p.{snippet.document_page} &rarr; p.{snippet.source_page}
+                      </span>
+                      <span className={`text-xs font-bold tabular-nums ${getSimilarityColorClass(snippet.similarity)}`}>
+                        {Math.round(snippet.similarity)}%
+                      </span>
+                    </div>
 
-                  <div
-                    className={`border-l-2 pl-3 py-0.5 transition-all ${isActive ? "border-l-[3px]" : ""}`}
-                    style={{ borderColor: source.source_color }}
-                  >
-                    <p className={`text-xs leading-relaxed ${isActive ? "text-slate-800 dark:text-zinc-100 line-clamp-none" : "text-slate-600 dark:text-zinc-300 line-clamp-3"}`}>
-                      &ldquo;{normalizeSnippet(snippet.source_text)}&rdquo;
-                    </p>
+                    <div
+                      className={`border-l-2 pl-3 py-0.5 transition-all ${isActive ? "border-l-[3px]" : ""}`}
+                      style={{ borderColor: source.source_color }}
+                    >
+                      <p className={`text-xs leading-relaxed ${isActive ? "text-slate-800 dark:text-zinc-100 line-clamp-none" : "text-slate-600 dark:text-zinc-300 line-clamp-3"}`}>
+                        &ldquo;{normalizeSnippet(snippet.source_text)}&rdquo;
+                      </p>
+                    </div>
                   </div>
-                </div>
-              </button>
-            );
-          })
+                </button>
+              );
+            })}
+            {shouldVirtualize && bottomPad > 0 ? (
+              <div style={{ height: bottomPad }} aria-hidden />
+            ) : null}
+          </>
         )}
       </div>
     </div>

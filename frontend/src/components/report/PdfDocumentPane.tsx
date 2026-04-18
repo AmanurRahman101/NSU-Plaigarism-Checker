@@ -288,15 +288,38 @@ function PageHighlights({
     });
   }, [computeOverlayRects]);
 
-  // Recompute when the container width changes (responsive resize)
+  // Recompute when the container width changes (responsive resize).
+  // Debounced via rAF + trailing timeout so a single resize gesture does not
+  // trigger dozens of full text-span scans per page.
   useEffect(() => {
     const shell = pageShellRef.current;
     if (!shell) return;
-    const observer = new ResizeObserver(() => {
-      requestAnimationFrame(() => computeOverlayRects());
+
+    let rafId = 0;
+    let lastWidth = shell.offsetWidth;
+    let lastHeight = shell.offsetHeight;
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const { width, height } = entry.contentRect;
+      // Skip recompute for sub-pixel jitter that does not meaningfully change layout.
+      if (Math.abs(width - lastWidth) < 2 && Math.abs(height - lastHeight) < 2) {
+        return;
+      }
+      lastWidth = width;
+      lastHeight = height;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        computeOverlayRects();
+      });
     });
     observer.observe(shell);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [computeOverlayRects]);
 
   return (
@@ -384,6 +407,74 @@ function PageHighlights({
         </div>
       </div>
     </motion.section>
+  );
+}
+
+// ── Viewport-gated page mount ────────────────────────────────────
+// For 100+ page documents, eagerly mounting every <Page> (canvas + text
+// layer) creates a huge amount of offscreen work. We reserve space with a
+// placeholder and only mount the real page the first time it enters the
+// viewport (+ a rootMargin buffer). Pages are never unmounted once mounted
+// so state, highlights, and scroll anchors remain stable.
+interface VirtualPageProps {
+  page: PageResult;
+  containerWidth: number;
+  children: () => React.ReactNode;
+}
+
+function VirtualPage({ page, containerWidth, children }: VirtualPageProps) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  // Lazy init: if the environment has no IntersectionObserver (very old
+  // browsers / SSR), fall back to mounting immediately so the page still
+  // renders. Doing this at initial state time avoids an in-effect setState.
+  const [mounted, setMounted] = useState(
+    () => typeof IntersectionObserver === "undefined",
+  );
+
+  useEffect(() => {
+    if (mounted) return;
+    const el = ref.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setMounted(true);
+            observer.disconnect();
+            break;
+          }
+        }
+      },
+      { rootMargin: "600px 0px 600px 0px", threshold: 0 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [mounted]);
+
+  // A4/Letter aspect ratio ~1.3×–1.414×. Using 1.33 as a reasonable default
+  // so placeholders reserve roughly the right scroll height.
+  const placeholderHeight = Math.max(480, Math.round(containerWidth * 1.33));
+
+  return (
+    <div
+      ref={ref}
+      id={`report-page-${page.page}`}
+      className="w-full"
+      style={mounted ? undefined : { minHeight: placeholderHeight }}
+    >
+      {mounted ? (
+        children()
+      ) : (
+        <div
+          className="flex items-center justify-center text-slate-400 dark:text-zinc-500 text-xs"
+          style={{ minHeight: placeholderHeight }}
+        >
+          <LoaderCircle className="w-4 h-4 animate-spin-slow mr-2" />
+          Page {page.page}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -483,15 +574,17 @@ export default function PdfDocumentPane({
           {visiblePages.map((page) => {
             const uniformScale = containerWidth / 612;
             return (
-              <div key={page.page} id={`report-page-${page.page}`} className="w-full">
-                <PageHighlights
-                  page={page}
-                  activeMatch={activeMatch}
-                  selectedSourceId={selectedSourceId}
-                  onSelectMatch={onSelectMatch}
-                  scale={uniformScale}
-                />
-              </div>
+              <VirtualPage key={page.page} page={page} containerWidth={containerWidth}>
+                {() => (
+                  <PageHighlights
+                    page={page}
+                    activeMatch={activeMatch}
+                    selectedSourceId={selectedSourceId}
+                    onSelectMatch={onSelectMatch}
+                    scale={uniformScale}
+                  />
+                )}
+              </VirtualPage>
             );
           })}
           </Document>

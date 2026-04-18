@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FileText,
@@ -12,12 +12,17 @@ import {
   Eye,
   Layers,
   Type,
+  LoaderCircle,
 } from "lucide-react";
 import api from "../api/client";
-import ReportViewer from "../components/report/ReportViewer";
 import type { CheckHistoryItem, CheckHistoryDetail } from "../types";
 import { SkeletonHistoryCard, SkeletonStatCard } from "../components/ui/SkeletonCard";
 import { normalizeReportPayload } from "../utils/reportNormalizer";
+
+// Code-split ReportViewer so the initial /history route is fast.
+// ReportViewer + react-pdf + pdf-lib collectively pull in a heavy chunk that
+// only matters once a user opens a report.
+const ReportViewer = lazy(() => import("../components/report/ReportViewer"));
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -113,6 +118,18 @@ export default function History() {
     }
     setActiveReport(null);
   };
+
+  // Parse + normalize once per active report instead of on every render of the
+  // History page. For reports with thousands of matches, re-parsing huge JSON
+  // on every parent re-render was a major source of UI lag.
+  const normalizedActiveReport = useMemo(() => {
+    if (!activeReport) return null;
+    try {
+      return normalizeReportPayload(JSON.parse(activeReport.report_json));
+    } catch {
+      return null;
+    }
+  }, [activeReport]);
 
   const getStatusConfig = (pct: number) => {
     if (pct >= 50) {
@@ -638,7 +655,22 @@ export default function History() {
                   </div>
 
                   <div className="flex-1 overflow-auto p-4 sm:p-6">
-                    <ReportViewer report={normalizeReportPayload(JSON.parse(activeReport.report_json))} pdfUrl={activeReportPdfUrl} />
+                    {normalizedActiveReport ? (
+                      <Suspense
+                        fallback={
+                          <div className="flex items-center justify-center py-20 text-slate-500 dark:text-zinc-400">
+                            <LoaderCircle className="w-5 h-5 animate-spin-slow mr-2" />
+                            Loading report viewer...
+                          </div>
+                        }
+                      >
+                        <ReportViewer report={normalizedActiveReport} pdfUrl={activeReportPdfUrl} />
+                      </Suspense>
+                    ) : (
+                      <div className="py-20 text-center text-slate-500 dark:text-zinc-400">
+                        Unable to load this report.
+                      </div>
+                    )}
                   </div>
                 </div>
               </motion.div>
