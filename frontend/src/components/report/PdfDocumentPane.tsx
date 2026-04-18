@@ -30,18 +30,10 @@ interface HighlightRect {
 
 interface BadgePosition {
   matchId: string;
-  sourceId: string;
   sourceNumber: number;
   sourceColor: string;
   top: number;
   left: number;
-}
-
-interface MatchRectSummary {
-  top: number;
-  left: number;
-  height: number;
-  width: number;
 }
 
 function normalizeText(text: string): string {
@@ -152,10 +144,7 @@ interface PageHighlightsProps {
   page: PageResult;
   activeMatch: SentenceMatch | null;
   selectedSourceId: string | null;
-  pulseMatchId: string | null;
-  dim: boolean;
   onSelectMatch: (match: SentenceMatch) => void;
-  onRectsReady?: (pageNumber: number, summary: Map<string, MatchRectSummary>) => void;
   scale: number;
 }
 
@@ -163,10 +152,7 @@ function PageHighlights({
   page,
   activeMatch,
   selectedSourceId,
-  pulseMatchId,
-  dim,
   onSelectMatch,
-  onRectsReady,
   scale,
 }: PageHighlightsProps) {
   const pageShellRef = useRef<HTMLDivElement | null>(null);
@@ -175,9 +161,6 @@ function PageHighlights({
 
   const pageRef = useRef(page);
   pageRef.current = page;
-
-  const onRectsReadyRef = useRef(onRectsReady);
-  onRectsReadyRef.current = onRectsReady;
 
   const computeOverlayRects = useCallback(() => {
     const pageShell = pageShellRef.current;
@@ -227,7 +210,6 @@ function PageHighlights({
 
     const rects: HighlightRect[] = [];
     const nextBadges: BadgePosition[] = [];
-    const matchSummary = new Map<string, MatchRectSummary>();
     let searchCursor = 0;
     let searchCursorFuzzy = 0;
 
@@ -263,36 +245,22 @@ function PageHighlights({
       if (!related.length) return;
 
       let firstSpanRect: DOMRect | null = null;
-      let minTopPct = Number.POSITIVE_INFINITY;
-      let minLeftPct = Number.POSITIVE_INFINITY;
-      let maxBottomPct = 0;
-      let maxRightPct = 0;
-
       for (const { span } of related) {
         const sr = span.getBoundingClientRect();
         if (sr.width === 0 || sr.height === 0) continue;
         if (!firstSpanRect) firstSpanRect = sr;
 
-        const topPct = ((sr.top - pageRect.top) / surfaceH) * 100;
-        const leftPct = ((sr.left - pageRect.left) / surfaceW) * 100;
-        const widthPct = (sr.width / surfaceW) * 100;
-        const heightPct = (sr.height / surfaceH) * 100;
-
+        // Store as percentage of page surface so positions stay correct on resize
         rects.push({
           matchId: match.match_id,
           sourceId: match.source_id,
           sourceNumber: match.source_number,
           sourceColor: match.source_color,
-          top: topPct,
-          left: leftPct,
-          width: widthPct,
-          height: heightPct,
+          top: ((sr.top - pageRect.top) / surfaceH) * 100,
+          left: ((sr.left - pageRect.left) / surfaceW) * 100,
+          width: (sr.width / surfaceW) * 100,
+          height: (sr.height / surfaceH) * 100,
         });
-
-        if (topPct < minTopPct) minTopPct = topPct;
-        if (leftPct < minLeftPct) minLeftPct = leftPct;
-        if (topPct + heightPct > maxBottomPct) maxBottomPct = topPct + heightPct;
-        if (leftPct + widthPct > maxRightPct) maxRightPct = leftPct + widthPct;
       }
 
       if (firstSpanRect) {
@@ -300,27 +268,16 @@ function PageHighlights({
         const badgeLeftPx = firstSpanRect.left - pageRect.left - 26;
         nextBadges.push({
           matchId: match.match_id,
-          sourceId: match.source_id,
           sourceNumber: match.source_number,
           sourceColor: match.source_color,
           top: (Math.max(badgeTopPx - 4, 8) / surfaceH) * 100,
           left: (Math.max(badgeLeftPx, 6) / surfaceW) * 100,
         });
       }
-
-      if (minTopPct !== Number.POSITIVE_INFINITY) {
-        matchSummary.set(match.match_id, {
-          top: minTopPct,
-          left: minLeftPct,
-          height: Math.max(0, maxBottomPct - minTopPct),
-          width: Math.max(0, maxRightPct - minLeftPct),
-        });
-      }
     });
 
     setHighlightRects(rects);
     setBadges(nextBadges);
-    onRectsReadyRef.current?.(currentPage.page, matchSummary);
   }, []);
 
   const handleTextLayerSuccess = useCallback(() => {
@@ -331,39 +288,16 @@ function PageHighlights({
     });
   }, [computeOverlayRects]);
 
-  // rAF-coalesced resize recompute; ignore sub-pixel jitter.
+  // Recompute when the container width changes (responsive resize)
   useEffect(() => {
     const shell = pageShellRef.current;
     if (!shell) return;
-
-    let rafId = 0;
-    let lastWidth = shell.offsetWidth;
-    let lastHeight = shell.offsetHeight;
-
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const { width, height } = entry.contentRect;
-      if (Math.abs(width - lastWidth) < 2 && Math.abs(height - lastHeight) < 2) {
-        return;
-      }
-      lastWidth = width;
-      lastHeight = height;
-      if (rafId) window.cancelAnimationFrame(rafId);
-      rafId = window.requestAnimationFrame(() => {
-        rafId = 0;
-        computeOverlayRects();
-      });
+    const observer = new ResizeObserver(() => {
+      requestAnimationFrame(() => computeOverlayRects());
     });
     observer.observe(shell);
-    return () => {
-      observer.disconnect();
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
+    return () => observer.disconnect();
   }, [computeOverlayRects]);
-
-  const hasActive = !!activeMatch;
-  const hasSourceSelection = !!selectedSourceId && !hasActive;
 
   return (
     <motion.section
@@ -371,7 +305,6 @@ function PageHighlights({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-      style={dim ? { opacity: 0.35 } : undefined}
     >
       <div className="bg-[#d6d9de] dark:bg-[#111317] px-2 py-3 sm:px-4 sm:py-4 min-w-max">
         <div ref={pageShellRef} className="relative report-pdf-shell shrink-0 w-fit">
@@ -385,69 +318,38 @@ function PageHighlights({
             loading={<div className="min-h-[480px] flex items-center justify-center text-slate-500 dark:text-zinc-400"><LoaderCircle className="w-5 h-5 animate-spin-slow mr-2" />Rendering page...</div>}
           />
 
-          {/* Highlight overlay layer */}
+          {/* Highlight overlay layer — percentage-based positioning */}
           <div className="pointer-events-none absolute inset-0" style={{ zIndex: 3 }}>
             {highlightRects.map((rect, i) => {
-              const isActive = hasActive && activeMatch!.match_id === rect.matchId;
-              const isPulsing = pulseMatchId === rect.matchId;
-              const isSelectedSource = hasSourceSelection && rect.sourceId === selectedSourceId;
-
-              // Decide visual tier per the new focus rules.
-              // Tier "full": fill + underline + outline (for active).
-              // Tier "source": moderate fill + underline (selected source, no active match).
-              // Tier "normal": default multi-source look (no selection anywhere).
-              // Tier "hairline": thin 2px left bar only (de-emphasized companions).
-              let tier: "full" | "source" | "normal" | "hairline";
-              if (hasActive) {
-                tier = isActive ? "full" : "hairline";
-              } else if (hasSourceSelection) {
-                tier = isSelectedSource ? "source" : "hairline";
-              } else {
-                tier = "normal";
-              }
-
-              if (tier === "hairline") {
-                const hairAlpha = hasActive ? 0.5 : 0.25;
-                return (
-                  <div
-                    key={`hl-${rect.matchId}-${i}`}
-                    className="absolute pointer-events-auto cursor-pointer"
-                    style={{
-                      top: `${rect.top}%`,
-                      left: `${rect.left}%`,
-                      width: `${Math.max(rect.width, 0.5)}%`,
-                      height: `${rect.height}%`,
-                      backgroundColor: "transparent",
-                      boxShadow: `inset 2px 0 0 ${hexToRgba(rect.sourceColor, hairAlpha)}`,
-                      transition: "box-shadow 0.2s ease",
-                    }}
-                    onClick={() => {
-                      const match = page.matches.find((m) => m.match_id === rect.matchId);
-                      if (match) onSelectMatch(match);
-                    }}
-                  />
-                );
-              }
-
-              const fillAlpha = tier === "full" ? 0.38 : tier === "source" ? 0.3 : 0.28;
-              const underlinePx = tier === "full" ? 3 : 2.5;
-              const outline = tier === "full" ? "2px solid rgba(15, 23, 42, 0.45)" : "none";
-
+              const isFocused = selectedSourceId ? rect.sourceId === selectedSourceId : true;
+              const isActive = activeMatch?.match_id === rect.matchId;
+              const singleFocusMode =
+                !!activeMatch &&
+                !!selectedSourceId &&
+                activeMatch.source_id === selectedSourceId;
+              const shouldFill =
+                !singleFocusMode
+                  ? true
+                  : isActive;
+              const fillAlpha = shouldFill
+                ? (isFocused ? 0.35 : 0.08)
+                : 0;
               return (
                 <div
                   key={`hl-${rect.matchId}-${i}`}
-                  className={`absolute pointer-events-auto cursor-pointer ${isPulsing ? "match-pulse" : ""}`}
+                  className="absolute pointer-events-auto cursor-pointer"
                   style={{
                     top: `${rect.top}%`,
                     left: `${rect.left}%`,
                     width: `${rect.width}%`,
                     height: `${rect.height}%`,
                     backgroundColor: hexToRgba(rect.sourceColor, fillAlpha),
-                    boxShadow: `inset 0 -${underlinePx}px 0 ${rect.sourceColor}`,
+                    boxShadow: `inset 0 -2.5px 0 ${rect.sourceColor}`,
                     borderRadius: "1px",
-                    outline,
-                    outlineOffset: tier === "full" ? "1px" : undefined,
-                    transition: "background-color 0.2s ease, outline-color 0.2s ease",
+                    opacity: isFocused ? 1 : 0.22,
+                    transition: "opacity 0.15s ease, background-color 0.15s ease",
+                    outline: isActive ? "2px solid rgba(15, 23, 42, 0.35)" : "none",
+                    outlineOffset: isActive ? "1px" : undefined,
                   }}
                   onClick={() => {
                     const match = page.matches.find((m) => m.match_id === rect.matchId);
@@ -458,110 +360,30 @@ function PageHighlights({
             })}
           </div>
 
-          {/* Source number badges */}
+          {/* Source number badges — percentage-based positioning */}
           <div className="pointer-events-none absolute inset-0" style={{ zIndex: 4 }}>
-            {badges.map((badge) => {
-              const isActiveBadge = hasActive && activeMatch!.match_id === badge.matchId;
-              const badgeVisible = hasActive
-                ? isActiveBadge
-                : hasSourceSelection
-                  ? badge.sourceId === selectedSourceId
-                  : true;
-              if (!badgeVisible) return null;
-
-              return (
-                <button
-                  key={badge.matchId}
-                  type="button"
-                  className="pointer-events-auto absolute inline-flex items-center justify-center min-w-6 h-6 px-1 rounded-md text-[11px] font-bold text-white shadow-[0_8px_20px_rgba(15,23,42,0.22)] border border-white/30"
-                  style={{
-                    top: `${badge.top}%`,
-                    left: `${badge.left}%`,
-                    backgroundColor: badge.sourceColor,
-                    transform: isActiveBadge ? "scale(1.15)" : "scale(1)",
-                    transformOrigin: "center",
-                    transition: "transform 0.2s ease",
-                  }}
-                  onClick={() => {
-                    const match = page.matches.find((item) => item.match_id === badge.matchId);
-                    if (match) onSelectMatch(match);
-                  }}
-                  aria-label={`Match from source ${badge.sourceNumber}`}
-                >
-                  {badge.sourceNumber}
-                </button>
-              );
-            })}
+            {badges.map((badge) => (
+              <button
+                key={badge.matchId}
+                type="button"
+                className="pointer-events-auto absolute inline-flex items-center justify-center min-w-6 h-6 px-1 rounded-md text-[11px] font-bold text-white shadow-[0_8px_20px_rgba(15,23,42,0.22)] border border-white/30"
+                style={{
+                  top: `${badge.top}%`,
+                  left: `${badge.left}%`,
+                  backgroundColor: badge.sourceColor,
+                }}
+                onClick={() => {
+                  const match = page.matches.find((item) => item.match_id === badge.matchId);
+                  if (match) onSelectMatch(match);
+                }}
+              >
+                {badge.sourceNumber}
+              </button>
+            ))}
           </div>
         </div>
       </div>
     </motion.section>
-  );
-}
-
-// ── Viewport-gated page mount ────────────────────────────────────
-// Pages mount when they enter the viewport (or when the parent force-mounts
-// them for a programmatic scroll target). Once mounted they stay mounted so
-// that highlight rects, text layer, and scroll anchors remain stable.
-interface VirtualPageProps {
-  page: PageResult;
-  containerWidth: number;
-  forceMount: boolean;
-  children: () => React.ReactNode;
-}
-
-function VirtualPage({ page, containerWidth, forceMount, children }: VirtualPageProps) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [mounted, setMounted] = useState(
-    () => forceMount || typeof IntersectionObserver === "undefined",
-  );
-
-  useEffect(() => {
-    if (forceMount && !mounted) setMounted(true);
-  }, [forceMount, mounted]);
-
-  useEffect(() => {
-    if (mounted) return;
-    const el = ref.current;
-    if (!el) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setMounted(true);
-            observer.disconnect();
-            break;
-          }
-        }
-      },
-      { rootMargin: "600px 0px 600px 0px", threshold: 0 },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [mounted]);
-
-  const placeholderHeight = Math.max(480, Math.round(containerWidth * 1.33));
-
-  return (
-    <div
-      ref={ref}
-      id={`report-page-${page.page}`}
-      className="w-full"
-      style={mounted ? undefined : { minHeight: placeholderHeight }}
-    >
-      {mounted ? (
-        children()
-      ) : (
-        <div
-          className="flex items-center justify-center text-slate-400 dark:text-zinc-500 text-xs"
-          style={{ minHeight: placeholderHeight }}
-        >
-          <LoaderCircle className="w-4 h-4 animate-spin-slow mr-2" />
-          Page {page.page}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -578,25 +400,6 @@ export default function PdfDocumentPane({
   const [numPages, setNumPages] = useState<number>(pages.length);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [docKey, setDocKey] = useState(0);
-
-  // Which pages should mount eagerly (override viewport-gated lazy mount).
-  // We never shrink this set during a session — mounted pages remain mounted.
-  const [forceMountPages, setForceMountPages] = useState<Set<number>>(() => new Set());
-
-  // Pulse overlay for the match that was just scrolled to.
-  const [pulseMatchId, setPulseMatchId] = useState<string | null>(null);
-  const pulseTimerRef = useRef<number | null>(null);
-
-  // Parent-owned map of available highlight rects.
-  // pageNumber → matchId → {top,left,height,width in percent of page surface}
-  const rectsMapRef = useRef<Map<number, Map<string, MatchRectSummary>>>(new Map());
-
-  const handleRectsReady = useCallback(
-    (pageNumber: number, summary: Map<string, MatchRectSummary>) => {
-      rectsMapRef.current.set(pageNumber, summary);
-    },
-    [],
-  );
 
   useEffect(() => {
     const element = containerRef.current;
@@ -616,197 +419,83 @@ export default function PdfDocumentPane({
   useEffect(() => {
     setLoadError(null);
     setDocKey(0);
-    rectsMapRef.current = new Map();
-    setForceMountPages(new Set());
     const timer = setTimeout(() => setDocKey(1), 80);
     return () => clearTimeout(timer);
   }, [pdfUrl]);
 
-  // ── Scroll-to-match helper ────────────────────────────────────
-  // Polls the parent-owned rects map until the target match has layout info,
-  // then scrolls the scroll-container precisely to that rectangle.
-  const scrollToMatch = useCallback(
-    (matchId: string) => {
-      const container = containerRef.current;
-      if (!container) return;
-
-      const targetPage = pages.find((p) => p.matches.some((m) => m.match_id === matchId));
-      if (!targetPage) return;
-
-      // Force-mount the target page if it's still a placeholder.
-      setForceMountPages((prev) => {
-        if (prev.has(targetPage.page)) return prev;
-        const next = new Set(prev);
-        next.add(targetPage.page);
-        return next;
-      });
-
-      const MAX_ATTEMPTS = 12;
-      const RETRY_MS = 60;
-      let attempts = 0;
-
-      const tryScroll = () => {
-        attempts += 1;
-        const scroller = containerRef.current;
-        if (!scroller) return;
-
-        const pageAnchor = scroller.querySelector(`#report-page-${targetPage.page}`);
-        if (!(pageAnchor instanceof HTMLElement)) {
-          if (attempts < MAX_ATTEMPTS) window.setTimeout(tryScroll, RETRY_MS);
-          return;
-        }
-
-        const rectsForPage = rectsMapRef.current.get(targetPage.page);
-        const rectSummary = rectsForPage?.get(matchId);
-
-        const containerRect = scroller.getBoundingClientRect();
-        const pageRect = pageAnchor.getBoundingClientRect();
-        const pageTopInScroller = scroller.scrollTop + (pageRect.top - containerRect.top);
-
-        if (rectSummary) {
-          // Use the inner pdf page surface height if available; otherwise
-          // fall back to the anchor's offsetHeight.
-          const pageSurface = pageAnchor.querySelector(".react-pdf__Page") as HTMLElement | null;
-          const surfaceHeight = pageSurface?.offsetHeight ?? pageAnchor.offsetHeight;
-          const surfaceTopWithinAnchor = pageSurface
-            ? pageSurface.getBoundingClientRect().top - pageAnchor.getBoundingClientRect().top
-            : 0;
-
-          const targetTop =
-            pageTopInScroller +
-            surfaceTopWithinAnchor +
-            (rectSummary.top / 100) * surfaceHeight -
-            scroller.clientHeight * 0.3;
-
-          scroller.scrollTo({
-            top: Math.max(0, targetTop),
-            behavior: "smooth",
-          });
-
-          // Pulse the freshly-scrolled match briefly.
-          if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
-          setPulseMatchId(matchId);
-          pulseTimerRef.current = window.setTimeout(() => {
-            setPulseMatchId(null);
-            pulseTimerRef.current = null;
-          }, 850);
-          return;
-        }
-
-        if (attempts < MAX_ATTEMPTS) {
-          window.setTimeout(tryScroll, RETRY_MS);
-          return;
-        }
-
-        // Fallback: we never got a rect summary — scroll to the page top.
-        const fallbackTop = pageTopInScroller - scroller.clientHeight * 0.15;
-        scroller.scrollTo({
-          top: Math.max(0, fallbackTop),
-          behavior: "smooth",
-        });
-      };
-
-      // Give React a tick to register forceMountPages + mount Page.
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(tryScroll);
-      });
-    },
-    [pages],
-  );
-
   useEffect(() => {
-    if (!scrollTargetMatchId) return;
-    scrollToMatch(scrollTargetMatchId);
-  }, [scrollTargetMatchId, scrollToMatch]);
+    if (!scrollTargetMatchId || !containerRef.current) return;
 
-  useEffect(() => {
-    return () => {
-      if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
-    };
-  }, []);
+    const targetPage = pages.find((page) =>
+      page.matches.some((match) => match.match_id === scrollTargetMatchId)
+    );
+    if (!targetPage) return;
 
-  // Dim a page if a source is selected, no active match is set, and the page
-  // has no match for that source. Pages remain mounted and keep their page
-  // numbering continuous.
-  const dimmedPages = useMemo(() => {
-    if (!selectedSourceId || activeMatch) return new Set<number>();
-    const dim = new Set<number>();
-    for (const p of pages) {
-      const hasMatch = p.matches.some((m) => m.source_id === selectedSourceId);
-      if (!hasMatch) dim.add(p.page);
-    }
-    return dim;
-  }, [pages, selectedSourceId, activeMatch]);
+    const pageAnchor = containerRef.current.querySelector(`#report-page-${targetPage.page}`);
+    if (!(pageAnchor instanceof HTMLElement)) return;
+
+    const container = containerRef.current;
+    const containerRect = container.getBoundingClientRect();
+    const pageRect = pageAnchor.getBoundingClientRect();
+    const targetTop = container.scrollTop + (pageRect.top - containerRect.top) - (container.clientHeight * 0.15);
+
+    container.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: "smooth",
+    });
+  }, [pages, scrollTargetMatchId]);
+
+  const visiblePages = useMemo(() => {
+    if (!selectedSourceId) return pages;
+    return pages.filter((page) => page.matches.some((match) => match.source_id === selectedSourceId));
+  }, [pages, selectedSourceId]);
 
   void numPages;
 
   return (
     <div className="h-full flex flex-col min-h-0">
-      {/* Local style block for the one-shot match pulse animation. */}
-      <style>{`
-        @keyframes matchPulse {
-          0% { outline-color: rgba(15, 23, 42, 0.45); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.55); }
-          50% { outline-color: rgba(59, 130, 246, 0.9); box-shadow: 0 0 0 6px rgba(59, 130, 246, 0); }
-          100% { outline-color: rgba(15, 23, 42, 0.45); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
-        }
-        .match-pulse {
-          animation: matchPulse 0.85s ease-out 1;
-        }
-      `}</style>
-
       <div ref={containerRef} className="flex-1 min-h-0 overflow-auto bg-[#cfd4db] dark:bg-[#0d0f13] space-y-1">
         {docKey === 0 ? (
           <div className="min-h-[320px] flex items-center justify-center text-slate-500 dark:text-zinc-400">
             <LoaderCircle className="w-5 h-5 animate-spin-slow mr-2" />Loading PDF...
           </div>
         ) : (
-          <div className="flex flex-col items-center w-full min-w-fit">
-            <Document
-              key={`${pdfUrl}-${docKey}`}
-              file={pdfUrl}
-              onLoadSuccess={({ numPages: n }) => {
-                setLoadError(null);
-                setNumPages(n);
-              }}
-              onLoadError={(error) => {
-                const message = error instanceof Error ? error.message : "Unknown PDF render error";
-                setLoadError(message);
-              }}
-              loading={<div className="min-h-[320px] flex items-center justify-center text-slate-500 dark:text-zinc-400"><LoaderCircle className="w-5 h-5 animate-spin-slow mr-2" />Loading PDF...</div>}
-              error={
-                <div className="min-h-[320px] flex flex-col items-center justify-center text-center text-slate-500 dark:text-zinc-400 px-6">
-                  <p className="font-medium text-slate-700 dark:text-zinc-200">Unable to render the stored PDF.</p>
-                  {loadError ? <p className="mt-2 text-xs text-slate-500 dark:text-zinc-400 max-w-md break-words">{loadError}</p> : null}
-                </div>
-              }
-            >
-              {pages.map((page) => {
-                const uniformScale = containerWidth / 612;
-                const dim = dimmedPages.has(page.page);
-                return (
-                  <VirtualPage
-                    key={page.page}
-                    page={page}
-                    containerWidth={containerWidth}
-                    forceMount={forceMountPages.has(page.page)}
-                  >
-                    {() => (
-                      <PageHighlights
-                        page={page}
-                        activeMatch={activeMatch}
-                        selectedSourceId={selectedSourceId}
-                        pulseMatchId={pulseMatchId}
-                        dim={dim}
-                        onSelectMatch={onSelectMatch}
-                        onRectsReady={handleRectsReady}
-                        scale={uniformScale}
-                      />
-                    )}
-                  </VirtualPage>
-                );
-              })}
-            </Document>
-          </div>
+        <div className="flex flex-col items-center w-full min-w-fit">
+          <Document
+            key={`${pdfUrl}-${docKey}`}
+            file={pdfUrl}
+            onLoadSuccess={({ numPages: n }) => {
+            setLoadError(null);
+            setNumPages(n);
+          }}
+          onLoadError={(error) => {
+            const message = error instanceof Error ? error.message : "Unknown PDF render error";
+            setLoadError(message);
+          }}
+          loading={<div className="min-h-[320px] flex items-center justify-center text-slate-500 dark:text-zinc-400"><LoaderCircle className="w-5 h-5 animate-spin-slow mr-2" />Loading PDF...</div>}
+          error={
+            <div className="min-h-[320px] flex flex-col items-center justify-center text-center text-slate-500 dark:text-zinc-400 px-6">
+              <p className="font-medium text-slate-700 dark:text-zinc-200">Unable to render the stored PDF.</p>
+              {loadError ? <p className="mt-2 text-xs text-slate-500 dark:text-zinc-400 max-w-md break-words">{loadError}</p> : null}
+            </div>
+          }
+        >
+          {visiblePages.map((page) => {
+            const uniformScale = containerWidth / 612;
+            return (
+              <div key={page.page} id={`report-page-${page.page}`} className="w-full">
+                <PageHighlights
+                  page={page}
+                  activeMatch={activeMatch}
+                  selectedSourceId={selectedSourceId}
+                  onSelectMatch={onSelectMatch}
+                  scale={uniformScale}
+                />
+              </div>
+            );
+          })}
+          </Document>
+        </div>
         )}
       </div>
     </div>
