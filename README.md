@@ -13,8 +13,19 @@ This project is fully local at runtime: backend, frontend, SQLite, ChromaDB, and
 - PDF report viewer with highlight overlays and numbered source badges.
 - Downloadable annotated PDFs.
 - Persistent background jobs: checks and uploads continue server-side even if you navigate away or log out, and resume in the UI on return.
+- Per-user check queue: one running check per user, with queued checks started automatically.
 - History views with separate tabs for Single Checks, Bulk Checks, and Text Checks.
 - Dark mode with manual toggle.
+
+## Check queue and background jobs
+
+- All checks and reference uploads persist job state in the `background_jobs` SQLite table.
+- Check jobs are created as `queued` and processed by a dispatcher that allows only one running check per user at a time.
+- Check creation endpoints return queue metadata (`queue_position`, `has_running_job_for_user`) so the UI can immediately show queue status.
+- `GET /api/check/jobs/summary` returns running + queued check jobs for the queue panel.
+- `GET /api/check/jobs/active` returns the newest check job for restore (queued/running, or recent completed within 24 hours).
+- Reference uploads run as background jobs too and are restored via `GET /api/references/jobs/active`.
+- On backend restart, stale queued/running jobs are marked failed automatically.
 
 ## Tech stack
 
@@ -232,6 +243,24 @@ Rules:
 - Use `npm ci` for reproducible frontend installs.
 - If frontend dependencies change, commit both `frontend/package.json` and `frontend/package-lock.json`.
 
+## Backend direct dependencies
+
+From `backend/requirements.txt`:
+
+- `fastapi==0.129.0`
+- `uvicorn[standard]==0.40.0`
+- `SQLAlchemy==2.0.46`
+- `pydantic==2.12.5`
+- `python-multipart==0.0.22`
+- `bcrypt==5.0.0`
+- `PyJWT==2.11.0`
+- `chromadb==1.4.1`
+- `langchain-chroma==1.1.0`
+- `langchain-community==0.4.1`
+- `langchain-ollama==1.0.1`
+- `langchain-text-splitters==1.1.0`
+- `pypdf==6.6.2`
+
 ## First-time usage in the app
 
 1. Register an account.
@@ -239,7 +268,7 @@ Rules:
 3. Upload references into the global or private dataset.
 4. Run a plagiarism check: Single Check (upload PDF), Bulk Check (multiple PDFs), or Text Check (paste text).
 5. Optionally customize which reference files are included for the check.
-6. Checks run as background jobs — you can navigate away and return to see progress.
+6. Checks run as background jobs with per-user queueing — you can navigate away and return to see progress.
 7. View saved reports in History (separate tabs for each check type).
 
 ## API overview
@@ -254,6 +283,7 @@ Rules:
 
 ### References
 
+- `POST /api/references/upload` — direct single-file reference upload
 - `POST /api/references/upload-job` — start a background reference upload
 - `GET /api/references/jobs/active` — list active upload jobs for the current user
 - `GET /api/references/jobs/{job_id}` — poll upload job status
@@ -268,7 +298,8 @@ Rules:
 - `POST /api/check/jobs/pdf` — start a single PDF check (background job)
 - `POST /api/check/jobs/text` — start a text check (background job)
 - `POST /api/check/jobs/bulk` — start a bulk check (background job)
-- `GET /api/check/jobs/active` — list active check jobs for the current user
+- `GET /api/check/jobs/summary` — running + queued check jobs for queue UI
+- `GET /api/check/jobs/active` — newest check job for restore on page load
 - `GET /api/check/jobs/{job_id}` — poll check job status
 - `POST /api/check/jobs/{job_id}/cancel` — cancel a check job
 - `GET /api/check/history`
@@ -279,6 +310,12 @@ Rules:
 
 - `GET /`
 - `GET /api/health`
+
+## Hosting & Campus Deployment
+
+This project uses **Cloudflare Tunnels** and **Zero Trust Access Policies** to securely expose the application to the NSU Campus Network without exposing local ports or modifying router firewalls.
+
+For full architectural details, setup instructions from scratch, and IP firewalling procedures, please read the master runbook: **[SETUP.md](SETUP.md)**.
 
 ## Local data locations
 

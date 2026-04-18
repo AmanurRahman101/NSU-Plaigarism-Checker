@@ -9,10 +9,11 @@ admin-only / user-only / both.
 import os
 import re
 import unicodedata
+import json
 from typing import Any, Callable
 
 from langchain_community.document_loaders import PyPDFLoader
-from core.embeddings import get_vector_db, get_llm
+from core.embeddings import get_vector_db
 from core.source_paths import display_source_file, normalize_source_path
 
 
@@ -339,27 +340,6 @@ def _compare_sentences(
     return matches
 
 
-def _ai_explain(test_text: str, source_text: str) -> str | None:
-    """Use the LLM for a phrase-level plagiarism explanation."""
-    try:
-        llm = get_llm()
-        prompt = (
-            "You are a plagiarism detection assistant. Compare these two text segments carefully.\n\n"
-            f'TEXT A (Source Document):\n"{source_text[:600]}"\n\n'
-            f'TEXT B (Document Being Checked):\n"{test_text[:600]}"\n\n'
-            "Instructions:\n"
-            "1. List ONLY the specific sentences or phrases from Text B that are similar to Text A.\n"
-            "2. For each match, show the original from Text A and the similar version from Text B.\n"
-            '3. If no significant similarities exist, say "No significant matches found."\n\n'
-            "Format each match as:\n"
-            '- Source: "[exact phrase from Text A]"\n'
-            '  Match:  "[similar phrase from Text B]"\n'
-            "  Type: [Direct Copy / Paraphrased / Similar Idea]"
-        )
-        return llm.invoke(prompt)
-    except Exception:
-        return None
-
 
 # ── Public entry-point ───────────────────────────────────────────
 
@@ -377,7 +357,7 @@ def run_plagiarism_check(
         if progress_callback is not None:
             progress_callback(step, total, message)
 
-    _emit(1, 6, "Uploading and preparing file...")
+    _emit(1, 5, "Uploading and preparing file...")
     loader = PyPDFLoader(file_path)
     pages = loader.load()
     document_name = original_filename or os.path.basename(file_path)
@@ -475,7 +455,7 @@ def run_plagiarism_check(
                 if not source_bucket["preview_text"]:
                     source_bucket["preview_text"] = candidate["source_text"][:220]
 
-    _emit(3, 6, "Aggregating matched sources and building statistics...")
+    _emit(3, 5, "Aggregating matched sources and building statistics...")
     total_sentences_all = sum(p["total_sentences"] for p in collected_pages)
     total_flagged_all = sum(p["flagged_sentences"] for p in collected_pages)
 
@@ -522,14 +502,11 @@ def run_plagiarism_check(
         for source_id, bucket in _sort_source_buckets(list(all_source_buckets.items()))
     ]
 
-    _emit(4, 6, "Generating AI explanations...")
+    _emit(4, 5, "Finalizing metrics...")
     page_results: list[dict] = []
     for page_data in collected_pages:
         match_dicts: list[dict] = []
         for idx, m in enumerate(page_data["matches"]):
-            ai_explanation = None
-            if idx == 0 and m["similarity"] >= 50:
-                ai_explanation = _ai_explain(m["test_sentence"], m["source_text"])
 
             registry = source_registry[m["source_id"]]
             alternatives = []
@@ -562,7 +539,7 @@ def run_plagiarism_check(
                     "source_page": m["source_page"],
                     "similarity": m["similarity"],
                     "label": m["label"],
-                    "ai_explanation": ai_explanation,
+                    "ai_explanation": None,
                     "alternatives": alternatives,
                 }
             )
@@ -611,7 +588,7 @@ def run_text_plagiarism_check(
         if progress_callback is not None:
             progress_callback(step, total, message)
 
-    _emit(1, 6, "Preparing text input...")
+    _emit(1, 5, "Preparing text input...")
     content = unicodedata.normalize("NFKC", text.strip())
     if not content or len(content) < 10:
         return {
@@ -625,7 +602,7 @@ def run_text_plagiarism_check(
             "pages": [],
         }
 
-    _emit(2, 6, "Splitting text and comparing sentences...")
+    _emit(2, 5, "Splitting text and comparing sentences...")
     sentences = split_into_sentences(content)
     if not sentences:
         return {
@@ -702,7 +679,7 @@ def run_text_plagiarism_check(
             if not source_bucket["preview_text"]:
                 source_bucket["preview_text"] = candidate["source_text"][:220]
 
-    _emit(3, 6, "Aggregating matched sources and building statistics...")
+    _emit(3, 5, "Aggregating matched sources and building statistics...")
     ordered_source_keys: list[str] = []
     for source_id, _ in _sort_source_buckets(list(source_overview_buckets.items())):
         ordered_source_keys.append(source_id)
@@ -746,12 +723,9 @@ def run_text_plagiarism_check(
         for sid, bucket in _sort_source_buckets(list(all_source_buckets.items()))
     ]
 
-    _emit(4, 6, "Generating AI explanations...")
+    _emit(4, 5, "Finalizing metrics...")
     match_dicts: list[dict] = []
     for idx, m in enumerate(matches_sorted):
-        ai_explanation = None
-        if idx == 0 and m["similarity"] >= 50:
-            ai_explanation = _ai_explain(m["test_sentence"], m["source_text"])
 
         registry = source_registry[m["source_id"]]
         alternatives = []
@@ -784,7 +758,7 @@ def run_text_plagiarism_check(
                 "source_page": m["source_page"],
                 "similarity": m["similarity"],
                 "label": m["label"],
-                "ai_explanation": ai_explanation,
+                "ai_explanation": None,
                 "alternatives": alternatives,
             }
         )

@@ -5,6 +5,7 @@ Refactored from the original ingest.py to be importable from the API layer.
 Accepts an owner parameter for multi-tenant metadata tagging.
 """
 
+import os
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from core.embeddings import get_vector_db
@@ -25,6 +26,29 @@ def get_already_processed_files(owner: str | None = None) -> set[str]:
     return processed
 
 
+def delete_reference_by_owner(filename: str, owner: str) -> int:
+    """Delete all chunks from ChromaDB that match the given logical path and owner."""
+    vector_db = get_vector_db()
+    results = vector_db.get(where={"owner": owner})
+
+    if not results["ids"] or not results["metadatas"]:
+        return 0
+
+    target = normalize_source_path(filename)
+    ids_to_delete: list[str] = []
+    
+    for chunk_id, meta in zip(results["ids"], results["metadatas"]):
+        source = str(meta.get("source", ""))
+        src_norm = normalize_source_path(source)
+        if src_norm == target or os.path.basename(source) == filename:
+            ids_to_delete.append(chunk_id)
+
+    if ids_to_delete:
+        vector_db.delete(ids=ids_to_delete)
+    
+    return len(ids_to_delete)
+
+
 def ingest_pdf(file_path: str, owner: str, original_filename: str | None = None) -> int:
     """Ingest a single PDF into ChromaDB with owner metadata.
 
@@ -41,8 +65,15 @@ def ingest_pdf(file_path: str, owner: str, original_filename: str | None = None)
     """
     vector_db = get_vector_db()
 
-    loader = PyPDFLoader(file_path)
-    data = loader.load()
+    # Replace existing chunks for the same file before processing
+    if original_filename:
+        delete_reference_by_owner(original_filename, owner)
+
+    try:
+        loader = PyPDFLoader(file_path)
+        data = loader.load()
+    except Exception as e:
+        raise ValueError(f"Invalid or corrupted PDF: {str(e)}")
 
     splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=200)
     chunks = splitter.split_documents(data)
@@ -53,5 +84,8 @@ def ingest_pdf(file_path: str, owner: str, original_filename: str | None = None)
         if original_filename:
             chunk.metadata["source"] = normalize_source_path(original_filename)
 
-    vector_db.add_documents(chunks)
+    batch_size = 100
+    for i in range(0, len(chunks), batch_size):
+        vector_db.add_documents(chunks[i : i + batch_size])
+        
     return len(chunks)
