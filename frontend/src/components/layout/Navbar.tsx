@@ -61,8 +61,8 @@ export default function Navbar() {
               >
                 <img src="/nsu-logo.svg" alt="NSU Logo" className="w-full h-full object-contain" />
               </motion.div>
-              <span className="hidden sm:block text-lg font-bold bg-gradient-to-r from-slate-800 to-slate-600 dark:from-slate-100 dark:to-slate-300 bg-clip-text text-transparent">
-                NSU Plagiarism
+              <span className="hidden md:block text-base lg:text-lg font-bold tracking-tight bg-gradient-to-r from-slate-800 to-slate-600 dark:from-slate-100 dark:to-slate-300 bg-clip-text text-transparent">
+                NSU Plagiarism Checker
               </span>
             </Link>
 
