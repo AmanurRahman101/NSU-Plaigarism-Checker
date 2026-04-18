@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import Navbar from "./components/layout/Navbar";
@@ -13,63 +13,72 @@ import History from "./pages/History";
 import { Toaster } from "react-hot-toast";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 
+function AppShell() {
+  const location = useLocation();
+  const isLoginPage = location.pathname === "/login";
+
+  return (
+    <div className="min-h-screen bg-slate-100 dark:bg-[#09090b] flex flex-col transition-colors">
+      {!isLoginPage && <Navbar />}
+      <main className="flex-1">
+        <ErrorBoundary label="Page failed to load">
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute>
+                  <Dashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/check"
+              element={
+                <ProtectedRoute>
+                  <CheckPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/my-references"
+              element={
+                <ProtectedRoute>
+                  <MyReferences />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/history"
+              element={
+                <ProtectedRoute>
+                  <History />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute adminOnly>
+                  <AdminPanel />
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </ErrorBoundary>
+      </main>
+      {!isLoginPage && <Footer />}
+      <Toaster position="bottom-right" />
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
         <ThemeProvider>
-          <div className="min-h-screen bg-slate-100 dark:bg-[#09090b] flex flex-col transition-colors">
-            <Navbar />
-            <main className="flex-1">
-              <ErrorBoundary label="Page failed to load">
-              <Routes>
-                <Route path="/login" element={<Login />} />
-                <Route
-                  path="/"
-                  element={
-                    <ProtectedRoute>
-                      <Dashboard />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/check"
-                  element={
-                    <ProtectedRoute>
-                      <CheckPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/my-references"
-                  element={
-                    <ProtectedRoute>
-                      <MyReferences />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/history"
-                  element={
-                    <ProtectedRoute>
-                      <History />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/admin"
-                  element={
-                    <ProtectedRoute adminOnly>
-                      <AdminPanel />
-                    </ProtectedRoute>
-                  }
-                />
-              </Routes>
-              </ErrorBoundary>
-            </main>
-            <Footer />
-            <Toaster position="bottom-right" />
-          </div>
+          <AppShell />
         </ThemeProvider>
       </AuthProvider>
     </BrowserRouter>

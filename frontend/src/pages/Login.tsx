@@ -55,7 +55,7 @@ export default function Login() {
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-[#09090b] overflow-hidden">
       {/* Left Side - Branding */}
-      <motion.div 
+      <motion.div
         className="hidden lg:flex lg:w-1/2 xl:w-3/5 relative overflow-hidden"
         initial={{ opacity: 0, x: -50 }}
         animate={{ opacity: 1, x: 0 }}
@@ -63,10 +63,10 @@ export default function Login() {
       >
         {/* Animated Gradient Background */}
         <div className="absolute inset-0 gradient-animated" />
-        
+
         {/* Mesh Gradient Overlay */}
         <div className="absolute inset-0 gradient-mesh opacity-60" />
-        
+
         {/* Floating Elements */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <motion.div
@@ -94,14 +94,12 @@ export default function Login() {
             transition={{ duration: 0.8, delay: 0.3, ease: [0.16, 1, 0.3, 1] }}
           >
             {/* Logo */}
-            <motion.div 
+            <motion.div
               className="flex items-center gap-3 mb-8"
               whileHover={{ scale: 1.02 }}
               transition={{ type: "spring", stiffness: 400, damping: 20 }}
             >
-              <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-sm border border-white/30 flex items-center justify-center shadow-lg">
-                <Shield className="w-7 h-7 text-white" strokeWidth={2} />
-              </div>
+              <div className="w-16 h-16 rounded-2xl bg-white flex items-center justify-center shadow-lg overflow-hidden p-1.5"><img src="/nsu-logo.svg" alt="NSU Logo" className="w-full h-full object-contain" /></div>
               <span className="text-2xl font-bold text-white tracking-tight">
                 NSU Plagiarism Checker
               </span>
@@ -134,18 +132,18 @@ export default function Login() {
             </h1>
 
             <p className="text-xl text-white/80 max-w-lg leading-relaxed">
-              Advanced AI-powered plagiarism detection for NSU students and faculty. 
+              Advanced AI-powered plagiarism detection for NSU students and faculty.
               Upload, analyze, and verify academic work with confidence.
             </p>
 
             {/* Feature Pills */}
-            <motion.div 
+            <motion.div
               className="flex flex-wrap gap-3 mt-10"
               variants={staggerContainer}
               initial="hidden"
               animate="show"
             >
-              {["AI-Powered", "Real-time Analysis", "PDF Support", "Secure"].map((feature) => (
+              {["Semantic Analysis", "Real-time Results", "PDF Support"].map((feature) => (
                 <motion.span
                   key={feature}
                   variants={staggerItem}
@@ -180,9 +178,7 @@ export default function Login() {
         >
           {/* Mobile Logo */}
           <div className="lg:hidden flex items-center justify-center gap-3 mb-8">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-600 to-blue-800 flex items-center justify-center shadow-lg">
-              <Shield className="w-6 h-6 text-white" />
-            </div>
+            <div className="w-14 h-14 rounded-xl bg-white flex items-center justify-center shadow-lg shrink-0 p-1.5 border border-slate-100 dark:border-zinc-800"><img src="/nsu-logo.svg" alt="NSU Logo" className="w-full h-full object-contain" /></div>
             <span className="text-xl font-bold text-slate-800 dark:text-zinc-100">
               NSU Plagiarism Checker
             </span>
@@ -197,18 +193,18 @@ export default function Login() {
           >
             {/* Header */}
             <div className="text-center mb-8">
-              <motion.h2 
+              <motion.h2
                 className="text-2xl font-bold text-slate-800 dark:text-zinc-100 mb-2"
                 layout
               >
                 {isRegister ? "Create Account" : "Welcome Back"}
               </motion.h2>
-              <motion.p 
+              <motion.p
                 className="text-slate-500 dark:text-zinc-400"
                 layout
               >
-                {isRegister 
-                  ? "Join thousands of NSU students and faculty" 
+                {isRegister
+                  ? "Register with your NSU credentials to get started"
                   : "Sign in to access your dashboard"}
               </motion.p>
               {isRegister && (
@@ -303,6 +299,7 @@ export default function Login() {
                   className="w-full pl-12 pr-4 py-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 text-slate-800 dark:text-zinc-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200"
                   required
                   title={nsuIdError}
+                  aria-label="NSU ID"
                 />
               </div>
 
@@ -318,15 +315,51 @@ export default function Login() {
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full pl-12 pr-12 py-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 text-slate-800 dark:text-zinc-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200"
                   required
+                  aria-label="Password"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
               </div>
+
+              {/* Password Strength Indicator (Register only) */}
+              {isRegister && password.length > 0 && (() => {
+                let strength = 0;
+                if (password.length >= 6) strength++;
+                if (password.length >= 10) strength++;
+                if (/[A-Z]/.test(password) && /[a-z]/.test(password)) strength++;
+                if (/\d/.test(password)) strength++;
+                if (/[^A-Za-z0-9]/.test(password)) strength++;
+                const colors = [
+                  "bg-red-500", "bg-orange-500", "bg-yellow-500", "bg-blue-500", "bg-emerald-500"
+                ];
+                const labels = ["Very Weak", "Weak", "Fair", "Good", "Strong"];
+                const idx = Math.max(0, strength - 1);
+                return (
+                  <div className="mt-2">
+                    <div className="flex gap-1">
+                      {[0,1,2,3,4].map(i => (
+                        <div
+                          key={i}
+                          className={`h-1 flex-1 rounded-full transition-all duration-300 ${
+                            i <= idx ? colors[idx] : "bg-slate-200 dark:bg-zinc-700"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <p className={`text-xs mt-1 font-medium ${
+                      idx <= 1 ? "text-red-500" : idx <= 2 ? "text-yellow-500" : "text-emerald-500"
+                    }`}>
+                      {labels[idx]}
+                    </p>
+                  </div>
+                );
+              })()}
 
               {/* Submit Button */}
               <motion.button
@@ -369,16 +402,18 @@ export default function Login() {
           </motion.div>
 
           {/* Footer */}
-          <motion.p 
+          <motion.p
             className="mt-8 text-center text-slate-400 dark:text-zinc-500 text-xs"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.5 }}
           >
-            Protected by industry-standard encryption
+            Your data never leaves the university network
           </motion.p>
         </motion.div>
       </div>
     </div>
   );
 }
+
+
