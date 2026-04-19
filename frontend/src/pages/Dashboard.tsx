@@ -16,6 +16,7 @@ import {
   AlertTriangle
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import UploadQueuePanel from "../components/upload/UploadQueuePanel";
 import api from "../api/client";
 import type { CheckHistoryItem, JobSummaryResponse } from "../types";
 import { SkeletonStatBar, SkeletonHistoryRow } from "../components/ui/SkeletonCard";
@@ -198,6 +199,8 @@ export default function Dashboard() {
             </p>
           </div>
         </motion.div>
+
+        <UploadQueuePanel />
 
         {/* Quick Actions - Bento Grid (Prominent) */}
         <motion.div variants={itemVariants}>

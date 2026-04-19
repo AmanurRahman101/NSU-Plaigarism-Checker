@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Database, FolderHeart, Settings, X } from "lucide-react";
+import { Database, FolderHeart, Settings, Loader2, FileText, X } from "lucide-react";
 import type { RefFile } from "../../types";
-import ReferenceFileTreePicker from "../references/ReferenceFileTreePicker";
 
 interface Props {
   checkAdmin: boolean;
@@ -94,6 +93,24 @@ const FilePickerModal = ({
 }) => {
   const theme = getToggleTheme(color);
 
+  const allSelected = files.length > 0 && selectedFiles.length === files.length;
+
+  const handleToggleFile = (filename: string) => {
+    if (selectedFiles.includes(filename)) {
+      onSelectedFilesChange(selectedFiles.filter((f) => f !== filename));
+    } else {
+      onSelectedFilesChange([...selectedFiles, filename]);
+    }
+  };
+
+  const handleSelectAll = () => {
+    if (allSelected) {
+      onSelectedFilesChange([]);
+    } else {
+      onSelectedFilesChange(files.map((f) => f.filename));
+    }
+  };
+
   return (
     <AnimatePresence>
       {open && (
@@ -149,13 +166,90 @@ const FilePickerModal = ({
 
               {/* Body */}
               <div className="p-6">
-                <ReferenceFileTreePicker
-                  files={files}
-                  filesLoading={filesLoading}
-                  selectedFiles={selectedFiles}
-                  onSelectedFilesChange={onSelectedFilesChange}
-                  color={color}
-                />
+                {filesLoading ? (
+                  <div className="flex flex-col items-center justify-center py-12 gap-3 text-slate-400 dark:text-zinc-500">
+                    <Loader2 className="w-6 h-6 animate-spin" />
+                    <p className="text-sm">Loading reference files…</p>
+                  </div>
+                ) : files.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-12 gap-3 text-slate-400 dark:text-zinc-500">
+                    <FileText className="w-8 h-8" />
+                    <p className="text-sm">No reference files uploaded yet.</p>
+                  </div>
+                ) : (
+                  <>
+                    {/* Select All bar */}
+                    <div className="flex items-center justify-between mb-3">
+                      <button
+                        onClick={handleSelectAll}
+                        className={`text-sm font-medium ${theme.accent} hover:opacity-80 transition-opacity`}
+                      >
+                        {allSelected ? "Deselect All" : "Select All"}
+                      </button>
+                      <span className="text-sm text-slate-400 dark:text-zinc-500">
+                        {selectedFiles.length} of {files.length} selected
+                      </span>
+                    </div>
+
+                    {/* File list */}
+                    <div className="max-h-72 overflow-y-auto space-y-1 pr-1 -mr-1 custom-scrollbar">
+                      {files.map((f) => {
+                        const isSelected = selectedFiles.includes(f.filename);
+                        return (
+                          <label
+                            key={f.filename}
+                            className={`flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer transition-all ${
+                              isSelected
+                                ? theme.selectedRow
+                                : "hover:bg-slate-50 dark:hover:bg-zinc-800/50"
+                            }`}
+                          >
+                            <div
+                              className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 transition-all border-2 ${
+                                isSelected
+                                  ? theme.checkboxChecked
+                                  : "border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-700"
+                              }`}
+                            >
+                              {isSelected && (
+                                <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24">
+                                  <path
+                                    stroke="currentColor"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={3}
+                                    d="M5 13l4 4L19 7"
+                                  />
+                                </svg>
+                              )}
+                            </div>
+                            <input
+                              type="checkbox"
+                              className="sr-only"
+                              checked={isSelected}
+                              onChange={() => handleToggleFile(f.filename)}
+                            />
+                            <div className="flex-1 min-w-0 flex items-center gap-2">
+                              <FileText className={`w-4 h-4 flex-shrink-0 ${isSelected ? theme.accent : "text-slate-400 dark:text-zinc-500"}`} />
+                              <span className="text-sm text-slate-700 dark:text-zinc-300 truncate">
+                                {f.filename}
+                              </span>
+                            </div>
+                            <span className="text-xs text-slate-400 dark:text-zinc-500 flex-shrink-0 tabular-nums">
+                              {f.chunks} chunks
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    {selectedFiles.length === 0 && (
+                      <p className="text-xs text-amber-600 dark:text-amber-400 mt-3 text-center">
+                        No files selected — this dataset will not be used in the check.
+                      </p>
+                    )}
+                  </>
+                )}
               </div>
 
               {/* Footer */}

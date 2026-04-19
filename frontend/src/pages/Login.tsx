@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Shield, Eye, EyeOff, Mail, User, Lock, IdCard, ArrowRight, Sparkles } from "lucide-react";
+import { Eye, EyeOff, Mail, User, Lock, IdCard, ArrowRight, Sparkles } from "lucide-react";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import type { TokenResponse } from "../types";
