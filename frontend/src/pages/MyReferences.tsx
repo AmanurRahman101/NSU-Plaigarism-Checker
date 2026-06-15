@@ -1,17 +1,19 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
-import { Check, FolderOpen, Trash2, X, Upload, Database, FileText } from "lucide-react";
+import { Check, FolderOpen, FileText, Trash2, X, Upload, Database } from "lucide-react";
 import api from "../api/client";
 import UploadZone from "../components/upload/UploadZone";
 import type { QueuedUploadItem } from "../components/upload/UploadZone";
-import UploadQueuePanel from "../components/upload/UploadQueuePanel";
 import ReferenceDatasetBrowser from "../components/references/ReferenceDatasetBrowser";
 import { normalizeRefPath } from "../utils/refFileTree";
-import { formatFileSize } from "../utils/formatFileSize";
 import ConfirmModal from "../components/ui/ConfirmModal";
-import { useUploadQueue } from "../context/UploadQueueContext";
-import { useReferences } from "../context/ReferencesContext";
+import type { BackgroundJob } from "../types";
+
+interface RefFile {
+  filename: string;
+  chunks: number;
+}
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -36,58 +38,155 @@ const itemVariants = {
 };
 
 export default function MyReferences() {
-  const { myRefs: refs, myRefsLoading: refsLoading, refreshMyRefs } = useReferences();
+  const [uploadQueue, setUploadQueue] = useState<QueuedUploadItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [refs, setRefs] = useState<RefFile[]>([]);
+  const [refsLoading, setRefsLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<string | null>(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [deletingBulk, setDeletingBulk] = useState(false);
   const [selectedRefs, setSelectedRefs] = useState<Set<string>>(new Set());
+  const [activeUploadJob, setActiveUploadJob] = useState<BackgroundJob | null>(null);
 
-  const { batches, addBatch } = useUploadQueue();
-  const privateBatches = batches.filter((b) => b.source === "private");
-  const [stagedFiles, setStagedFiles] = useState<QueuedUploadItem[]>([]);
+  /* ── Fetch existing references ─────────────────────────────── */
+  const fetchRefs = useCallback(async () => {
+    setRefsLoading(true);
+    try {
+      const { data } = await api.get<RefFile[]>("/references/mine");
+      setRefs(data);
+      // Clean up selection if some files no longer exist
+      const availableNames = new Set(data.map((r: RefFile) => normalizeRefPath(r.filename)));
+      setSelectedRefs((prev) => {
+        const next = new Set(prev);
+        for (const name of next) {
+          if (!availableNames.has(name)) next.delete(name);
+        }
+        return next;
+      });
+    } catch {
+      /* ignore */
+    } finally {
+      setRefsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const available = new Set(refs.map(r => normalizeRefPath(r.filename)));
-    setSelectedRefs(prev => {
-      const next = new Set(prev);
-      let changed = false;
-      for (const name of next) {
-        if (!available.has(name)) { next.delete(name); changed = true; }
+    fetchRefs();
+  }, [fetchRefs]);
+
+  const fetchRefsRef = useRef(fetchRefs);
+  fetchRefsRef.current = fetchRefs;
+
+  const startUploadJobPolling = useCallback((jobId: string) => {
+    const poll = async () => {
+      try {
+        const { data } = await api.get<BackgroundJob>(`/references/jobs/${jobId}`);
+        setActiveUploadJob(data);
+        setLoading(data.status === "queued" || data.status === "running");
+        if (data.status === "queued" || data.status === "running") {
+          setTimeout(poll, 1500);
+          return;
+        }
+        if (data.status === "completed") {
+          const parsed = data.result_json ? JSON.parse(data.result_json) as { items?: Array<{ status: string }> } : {};
+          const items = parsed.items ?? [];
+          const success = items.filter((i) => i.status === "completed").length;
+          const failed = items.filter((i) => i.status === "failed").length;
+          if (success) toast.success(`Uploaded ${success} file${success > 1 ? "s" : ""} successfully.`);
+          if (failed) toast.error(`${failed} file${failed > 1 ? "s" : ""} failed to upload.`);
+          setUploadQueue([]);
+          fetchRefsRef.current();
+        } else if (data.status === "failed") {
+          toast.error(data.error_text || "Upload failed.");
+        } else if (data.status === "cancelled") {
+          toast("Upload cancelled.");
+        }
+      } catch {
+        setLoading(false);
       }
-      return changed ? next : prev;
-    });
-  }, [refs]);
+    };
+    poll();
+  }, []);
+
+  const startUploadJobPollingRef = useRef(startUploadJobPolling);
+  startUploadJobPollingRef.current = startUploadJobPolling;
+
+  // Restore active upload job on mount — runs exactly once
+  useEffect(() => {
+    const restore = async () => {
+      try {
+        const { data } = await api.get<BackgroundJob[]>("/references/jobs/active");
+        if (!data.length) return;
+        setActiveUploadJob(data[0]);
+        setLoading(data[0].status === "queued" || data[0].status === "running");
+        startUploadJobPollingRef.current(data[0].job_id);
+      } catch {
+        // ignore
+      }
+    };
+    restore();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* ── Add files (with duplicate guard) ──────────────────────── */
   const existingPaths = Array.from(new Set(refs.map((r) => normalizeRefPath(r.filename))));
+  const existingNestedLeaves = new Set(
+    existingPaths.filter((p) => p.includes("/")).map((p) => p.split("/").pop())
+  );
 
   const handleBatchAdd = (items: QueuedUploadItem[]) => {
+    let skipped = 0;
     const next: QueuedUploadItem[] = [];
-    const seen = new Set<string>(stagedFiles.map((f) => normalizeRefPath(f.logicalPath)));
+    const seen = new Set(uploadQueue.map((q) => q.logicalPath));
+    const seenNestedLeaves = new Set(
+      Array.from(seen).filter((p) => p.includes("/")).map((p) => p.split("/").pop())
+    );
 
     for (const it of items) {
       const key = normalizeRefPath(it.logicalPath);
-      if (seen.has(key)) continue;
+      const isRoot = !key.includes("/");
+      
+      const leafMatchInQueue =
+        isRoot && seenNestedLeaves.has(key);
 
-      if (existingPaths.includes(key)) {
+      if (seen.has(key) || leafMatchInQueue) {
+        skipped++;
+        continue;
+      }
+
+      const leafMatchDb = isRoot && existingNestedLeaves.has(key);
+      if (existingPaths.includes(key) || leafMatchDb) {
         toast(`File "${key}" exists and will be replaced.`, { icon: "🔄" });
       }
 
       seen.add(key);
+      if (key.includes("/")) seenNestedLeaves.add(key.split("/").pop()!);
       next.push({ ...it, logicalPath: key });
     }
-    if (next.length) setStagedFiles((prev) => [...prev, ...next]);
+    if (skipped) {
+      toast.error(`${skipped} file(s) skipped — already in your queue.`);
+    }
+    if (next.length) setUploadQueue((prev) => [...prev, ...next]);
   };
 
-  const handleUploadStaged = () => {
-    if (stagedFiles.length === 0) return;
-    addBatch("private", stagedFiles);
-    setStagedFiles([]);
-  };
-
-  const removeStagedFile = (index: number) => {
-    setStagedFiles((prev) => prev.filter((_, i) => i !== index));
+  /* ── Upload all queued files ───────────────────────────────── */
+  const handleUploadAll = async () => {
+    if (uploadQueue.length === 0) return;
+    setLoading(true);
+    const form = new FormData();
+    uploadQueue.forEach((q) => form.append("files", q.file));
+    form.append("relative_paths", JSON.stringify(uploadQueue.map((q) => q.logicalPath)));
+    form.append("is_admin", "false");
+    try {
+      const { data } = await api.post<BackgroundJob>("/references/upload-job", form);
+      setActiveUploadJob(data);
+      startUploadJobPolling(data.job_id);
+      toast("Upload is running in background.");
+    } catch {
+      setLoading(false);
+      toast.error("Failed to start upload.");
+    }
   };
 
   /* ── Delete a reference ────────────────────────────────────── */
@@ -97,7 +196,7 @@ export default function MyReferences() {
     try {
       await api.delete("/references/delete", { data: { filename } });
       toast.success(`Deleted "${filename}".`);
-      refreshMyRefs();
+      fetchRefs();
     } catch {
       toast.error(`Failed to delete "${filename}".`);
     } finally {
@@ -123,7 +222,8 @@ export default function MyReferences() {
     if (success) toast.success(`Deleted ${success} reference${success > 1 ? "s" : ""}.`);
     if (failed) toast.error(`Failed to delete ${failed} reference${failed > 1 ? "s" : ""}.`);
     
-    refreshMyRefs();
+    // Clear selections that were successfully deleted (actually fetchRefs handles cleanup of selection via availableNames)
+    fetchRefs();
     setDeletingBulk(false);
   };
 
@@ -158,6 +258,14 @@ export default function MyReferences() {
     });
   };
 
+  const formatFileSize = (bytes: number) => {
+    if (bytes === 0) return "0 B";
+    const k = 1024;
+    const sizes = ["B", "KB", "MB"];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
+  };
+
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <motion.div
@@ -184,7 +292,7 @@ export default function MyReferences() {
         </motion.div>
 
         {/* Stats */}
-        <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-2 gap-4">
+        <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           <div className="glass rounded-2xl p-4">
             <p className="text-2xl font-bold text-slate-800 dark:text-zinc-100">{refs.length}</p>
             <p className="text-sm text-slate-500 dark:text-zinc-400">Total Files</p>
@@ -195,10 +303,18 @@ export default function MyReferences() {
             </p>
             <p className="text-sm text-slate-500 dark:text-zinc-400">Total Chunks</p>
           </div>
+          <div className="glass rounded-2xl p-4 col-span-2 sm:col-span-1">
+            <p className="text-2xl font-bold text-slate-800 dark:text-zinc-100">
+              {uploadQueue.length > 0 ? uploadQueue.length : "Ready"}
+            </p>
+            <p className="text-sm text-slate-500 dark:text-zinc-400">
+              {uploadQueue.length > 0 ? "Files Queued" : "To Upload"}
+            </p>
+          </div>
         </motion.div>
 
         {/* Upload Section */}
-        <motion.div variants={itemVariants} className="glass rounded-2xl p-6 sm:p-8">
+        <motion.div variants={itemVariants} className="glass rounded-2xl p-6 sm:p-8 pb-28 sm:pb-8">
           <h2 className="text-lg font-semibold text-slate-800 dark:text-zinc-100 mb-4 flex items-center gap-2">
             <Upload className="w-5 h-5 text-blue-600" />
             Upload References
@@ -210,63 +326,96 @@ export default function MyReferences() {
             showRecentFiles={false}
             enableFolderUpload
           />
-
-          {/* Active / queued upload pills (green) */}
-          {privateBatches.length > 0 && (
-            <div className="mt-4">
-              <UploadQueuePanel source="private" />
+          {activeUploadJob && (activeUploadJob.status === "queued" || activeUploadJob.status === "running") && (
+            <div className="mt-4 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 px-4 py-3 text-sm text-blue-700 dark:text-blue-300">
+              {activeUploadJob.message ?? "Uploading references..."} ({activeUploadJob.progress_current}/{activeUploadJob.progress_total})
             </div>
           )}
 
-          {/* Staged file list — user reviews before uploading */}
+          {/* File Queue */}
           <AnimatePresence>
-            {stagedFiles.length > 0 && (
+            {uploadQueue.length > 0 && (
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
                 exit={{ opacity: 0, height: 0 }}
-                className="mt-4 space-y-2"
+                className="mt-6 space-y-3"
               >
-                <p className="text-sm font-medium text-slate-600 dark:text-zinc-400 mb-2">
-                  Files to upload ({stagedFiles.length})
+                <p className="text-sm font-medium text-slate-600 dark:text-zinc-400">
+                  Files to upload ({uploadQueue.length})
                 </p>
-                {stagedFiles.map((item, index) => (
-                  <motion.div
-                    key={`${item.logicalPath}-${index}`}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 20 }}
-                    className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-white/10"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <FileText className="w-5 h-5 text-slate-400 shrink-0" />
-                      <span className="text-sm text-slate-700 dark:text-zinc-300 truncate" title={item.logicalPath}>
-                        {item.logicalPath}
-                      </span>
-                      <span className="text-xs text-slate-400 shrink-0">
-                        ({formatFileSize(item.file.size)})
-                      </span>
-                    </div>
-                    <button
-                      onClick={() => removeStagedFile(index)}
-                      className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-colors shrink-0"
+                <div className="space-y-2">
+                  {uploadQueue.map((item, index) => (
+                    <motion.div
+                      key={item.logicalPath}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 20 }}
+                      transition={{ delay: index * 0.05 }}
+                      className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-white/10 group"
                     >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </motion.div>
-                ))}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center flex-shrink-0">
+                          <FileText className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-700 dark:text-zinc-300 truncate" title={item.logicalPath}>
+                            {item.logicalPath}
+                          </p>
+                          <p className="text-xs text-slate-500">{formatFileSize(item.file.size)}</p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setUploadQueue((prev) => prev.filter((_, i) => i !== index))}
+                        className="p-2 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-all"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </motion.div>
+                  ))}
+                </div>
+
                 <motion.button
-                  onClick={handleUploadStaged}
-                  className="mt-4 w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center justify-center gap-2 transition-colors"
-                  whileTap={{ scale: 0.98 }}
+                  onClick={handleUploadAll}
+                  disabled={loading}
+                  className="mt-4 hidden sm:flex w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.99 }}
                 >
-                  <Upload className="w-5 h-5" />
-                  Upload {stagedFiles.length} file{stagedFiles.length !== 1 ? "s" : ""}
+                  {loading ? (
+                    <>
+                      <motion.div
+                        className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                      />
+                      Uploading...
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-5 h-5" />
+                      Upload {uploadQueue.length} file{uploadQueue.length !== 1 ? "s" : ""}
+                    </>
+                  )}
                 </motion.button>
               </motion.div>
             )}
           </AnimatePresence>
         </motion.div>
+
+        {/* Sticky mobile upload action */}
+        {uploadQueue.length > 0 && (
+          <motion.div className="sm:hidden fixed bottom-4 left-4 right-4 z-30" initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
+            <motion.button
+              onClick={handleUploadAll}
+              disabled={loading}
+              className="w-full py-4 px-6 rounded-xl bg-blue-600 text-white font-semibold shadow-xl disabled:opacity-50"
+              whileTap={{ scale: 0.98 }}
+            >
+              {loading ? "Uploading..." : `Upload ${uploadQueue.length} file${uploadQueue.length !== 1 ? "s" : ""}`}
+            </motion.button>
+          </motion.div>
+        )}
 
         {/* Existing References */}
         <motion.div variants={itemVariants} className="glass rounded-2xl overflow-hidden">

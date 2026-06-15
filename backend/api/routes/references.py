@@ -28,14 +28,6 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def __get_existing_filenames(owner: str) -> set[str]:
-    vector_db = get_vector_db()
-    results = vector_db.get(where={"owner": owner}, include=["metadatas"])
-    if not results.get("metadatas"):
-        return set()
-    return {meta.get("source") for meta in results["metadatas"] if meta.get("source")}
-
-
 def _set_job_progress(
     db: Session,
     job: BackgroundJob,
@@ -76,8 +68,6 @@ def _run_reference_upload_job(*, job_id: str, owner: str, temp_files: list[tuple
         _set_job_progress(db, job, status="running", current=0, total=total, message="Uploading references...")
         results: list[dict] = []
 
-        existing_filenames = {normalize_source_path(f) for f in __get_existing_filenames(owner)}
-
         for idx, (temp_path, filename) in enumerate(temp_files):
             db.refresh(job)
             if job.status == "cancelled":
@@ -97,19 +87,6 @@ def _run_reference_upload_job(*, job_id: str, owner: str, temp_files: list[tuple
                 return
 
             try:
-                logical_norm = normalize_source_path(filename)
-                if logical_norm in existing_filenames:
-                    results.append({"filename": filename, "status": "skipped", "message": "already exists"})
-                    _set_job_progress(
-                        db,
-                        job,
-                        status="running",
-                        current=idx,
-                        total=total,
-                        message=f"Skipping {filename} (already exists) ({idx + 1}/{total})...",
-                    )
-                    continue
-
                 _set_job_progress(
                     db,
                     job,
@@ -248,15 +225,17 @@ async def upload_reference_job(
             "owner": owner,
             "filenames": [name for _, name in temp_files],
             "logical_paths": [name for _, name in temp_files],
-            "temp_files": temp_files,
         }),
     )
     db.add(job)
     db.commit()
     db.refresh(job)
 
-    # Note: Target thread starting removed; handled by dispatcher loop now
-    
+    threading.Thread(
+        target=_run_reference_upload_job,
+        kwargs={"job_id": job.job_id, "owner": owner, "temp_files": temp_files},
+        daemon=True,
+    ).start()
     return job
 
 
@@ -265,8 +244,6 @@ async def list_active_reference_jobs(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Return all queued/running upload jobs for this user so the frontend
-    can restore its queue pills after a page refresh or navigation."""
     return (
         db.query(BackgroundJob)
         .filter(
@@ -274,7 +251,7 @@ async def list_active_reference_jobs(
             BackgroundJob.job_type == "reference_upload",
             BackgroundJob.status.in_(["queued", "running"]),
         )
-        .order_by(BackgroundJob.created_at.asc())
+        .order_by(BackgroundJob.created_at.desc())
         .all()
     )
 
