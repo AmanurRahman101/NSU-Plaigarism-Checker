@@ -202,6 +202,17 @@ Important notes:
 - `start.bat` now checks for a missing backend virtual environment or missing frontend dependencies and stops with a clear message instead of failing silently.
 - The helper scripts do not start or stop Ollama.
 
+## Ubuntu / Linux helper scripts
+
+From the project root:
+
+- `./start.sh`: starts Ollama (only if not already running), the backend, the frontend, and the Cloudflare tunnel as background processes. PID files and logs are written to `.run/`.
+- `./stop.sh`: stops the frontend, backend, and tunnel. It only stops Ollama if `start.sh` started it (a systemd-managed Ollama is left running).
+
+Make them executable once with `chmod +x start.sh stop.sh`. Override the Cloudflare tunnel name with `CF_TUNNEL_NAME=<name> ./start.sh` (default: `nsu-tunnel`).
+
+For a full Ubuntu deployment runbook (dependencies, Cloudflare tunnel creation, and campus hosting), see **[SETUP-UBUNTU.md](SETUP-UBUNTU.md)**.
+
 ## Verification checklist
 
 Use this after setting up a new laptop:
