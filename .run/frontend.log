@@ -1,0 +1,108 @@
+
+> frontend@0.0.0 dev
+> vite
+
+
+  VITE v7.3.1  ready in 247 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.1.10:5173/
+
+> frontend@0.0.0 dev
+> vite
+
+
+  VITE v7.3.1  ready in 177 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.1.10:5173/
+
+> frontend@0.0.0 dev
+> vite
+
+
+  VITE v7.3.1  ready in 383 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.1.10:5173/
+
+> frontend@0.0.0 dev
+> vite
+
+
+  VITE v7.3.1  ready in 270 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.1.10:5173/
+3:07:44 PM [vite] (client) Pre-transform error: The service was stopped: write EPIPE
+  Plugin: vite:esbuild
+  File: /home/amanur-rahman/Projects/NSU-Plaigarism-Checker/frontend/src/context/AuthContext.tsx
+3:07:44 PM [vite] (client) Pre-transform error: The service was stopped: write EPIPE
+  Plugin: vite:esbuild
+  File: /home/amanur-rahman/Projects/NSU-Plaigarism-Checker/frontend/src/context/ThemeContext.tsx
+3:07:44 PM [vite] (client) Pre-transform error: The service is no longer running: write EPIPE
+  Plugin: vite:esbuild
+  File: /home/amanur-rahman/Projects/NSU-Plaigarism-Checker/frontend/src/pages/Login.tsx
+3:07:44 PM [vite] (client) Pre-transform error: The service is no longer running: write EPIPE
+  Plugin: vite:esbuild
+  File: /home/amanur-rahman/Projects/NSU-Plaigarism-Checker/frontend/src/pages/Dashboard.tsx
+3:07:44 PM [vite] (client) Pre-transform error: The service is no longer running: write EPIPE
+  Plugin: vite:esbuild
+  File: /home/amanur-rahman/Projects/NSU-Plaigarism-Checker/frontend/src/pages/AdminPanel.tsx
+3:07:44 PM [vite] (client) Pre-transform error: The service is no longer running: write EPIPE
+  Plugin: vite:esbuild
+  File: /home/amanur-rahman/Projects/NSU-Plaigarism-Checker/frontend/src/pages/CheckPage.tsx
+3:07:44 PM [vite] (client) Pre-transform error: The service is no longer running: write EPIPE
+  Plugin: vite:esbuild
+  File: /home/amanur-rahman/Projects/NSU-Plaigarism-Checker/frontend/src/pages/MyReferences.tsx
+3:07:44 PM [vite] (client) Pre-transform error: The service is no longer running: write EPIPE
+  Plugin: vite:esbuild
+  File: /home/amanur-rahman/Projects/NSU-Plaigarism-Checker/frontend/src/pages/History.tsx
+3:07:44 PM [vite] (client) Pre-transform error: The service is no longer running: write EPIPE
+  Plugin: vite:esbuild
+  File: /home/amanur-rahman/Projects/NSU-Plaigarism-Checker/frontend/src/components/layout/Navbar.tsx
+3:07:44 PM [vite] (client) Pre-transform error: The service is no longer running: write EPIPE
+  Plugin: vite:esbuild
+  File: /home/amanur-rahman/Projects/NSU-Plaigarism-Checker/frontend/src/components/layout/Footer.tsx
+3:07:44 PM [vite] (client) Pre-transform error: The service is no longer running: write EPIPE
+  Plugin: vite:esbuild
+  File: /home/amanur-rahman/Projects/NSU-Plaigarism-Checker/frontend/src/components/auth/ProtectedRoute.tsx
+3:07:44 PM [vite] (client) Pre-transform error: The service is no longer running: write EPIPE
+  Plugin: vite:esbuild
+  File: /home/amanur-rahman/Projects/NSU-Plaigarism-Checker/frontend/src/components/ui/ErrorBoundary.tsx
+
+> frontend@0.0.0 dev
+> vite
+
+
+  VITE v7.3.1  ready in 275 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.1.10:5173/
+
+> frontend@0.0.0 dev
+> vite
+
+
+  VITE v7.3.1  ready in 216 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.1.10:5173/
+
+> frontend@0.0.0 dev
+> vite
+
+
+  VITE v7.3.1  ready in 251 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.1.10:5173/
+
+> frontend@0.0.0 dev
+> vite
+
+
+  VITE v7.3.1  ready in 322 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.1.10:5173/
