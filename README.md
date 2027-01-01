@@ -363,7 +363,7 @@ This application is deployed to the NSU campus network using **Cloudflare Tunnel
 ## Contributors
 
 - **Amanur Rahman** ([@AmanurRahman101](https://github.com/AmanurRahman101))
-- **Ahnaf Abid**
+- **Ahnaf Abid** ([@ahnafabid02](https://github.com/ahnafabid02))
 
 ---
 
