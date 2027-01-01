@@ -358,6 +358,8 @@ This application is deployed to the NSU campus network using **Cloudflare Tunnel
 
 - **Amanur Rahman** ([@AmanurRahman101](https://github.com/AmanurRahman101))
 - **Ahnaf Abid** ([@ahnafabid02](https://github.com/ahnafabid02))
+- **Akash Costa** ([@Akashcos23](https://github.com/Akashcos23))
+- **Kamrul Zaman Nishad** ([@kamrulzamannishad](https://github.com/kamrulzamannishad))
 
 ---
 
