@@ -354,12 +354,6 @@ This application is deployed to the NSU campus network using **Cloudflare Tunnel
 
 ---
 
-## Reference Dataset
-
-- [Google Drive Reference Dataset](https://drive.google.com/drive/folders/1_FcBZpTDX6Kx8CHHLOt0_SPLTuqG3O5h)
-
----
-
 ## Contributors
 
 - **Amanur Rahman** ([@AmanurRahman101](https://github.com/AmanurRahman101))
