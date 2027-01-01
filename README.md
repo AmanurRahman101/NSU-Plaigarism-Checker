@@ -15,7 +15,7 @@
 
 **NSU Plagiarism Checker** is a full-stack academic integrity platform that detects exact copying, chunk-spanning matches, and paraphrased content against curated reference corpora. Every component — the React frontend, FastAPI backend, SQLite database, ChromaDB vector store, and Ollama embedding server — runs entirely on local hardware with no external AI API dependencies, keeping student submissions and faculty papers private.
 
-> **Branch Note:** The `main` branch contains the latest consolidated production codebase merged from `amanur` with full development history preserved.
+> **Branch Note:** The `main` branch contains the consolidated production codebase (previously developed on `archive/release-candidate-2026-06`) with full development history preserved.
 
 ---
 
